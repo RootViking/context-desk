@@ -4,6 +4,15 @@ Personal options terminal built around the Option Millionaire method: Bollinger 
 
 It is not a broker and not a live quote service. TC2000 stays the chart of record for 15-minute, hour, and day Bollinger Bands, moving averages, trendlines, and candles; the chart here is delayed context drawn from the same kind of bars. Orders stay on the Thinkorswim phone. Nothing in this desk submits an order or marks a checklist row for you.
 
+## Desktop app
+
+[desktop/context-desk-app.html](desktop/context-desk-app.html) is published as a private Claude artifact, "Context Desk Live", built on Claude's Install as app feature. Install it from the Claude desktop app and it opens in its own window with its own icon.
+
+- It reads one compact snapshot from `GET /api/desk?symbol=SPY&chain=1&account=5000` on `127.0.0.1:43123`. The snapshot reuses every loader and rule the desk uses and carries each feed's stamp age.
+- If the desk is not running, the app starts `npm run dev` in the folder you give it and stops it when you quit.
+- It puts the selected symbol, price, and lean in the macOS menu bar, badges the Dock icon with the lean or CALL/PUT, and sends a notification when your 15-minute entry conditions appear or the event risk turns to "news first". Cmd+1 to Cmd+6 switch symbols.
+- It needs full access to run commands, which Claude allows only for artifacts written inside your own account. Earnings dates live in the desk's browser workspace, so the app reads them as Unknown.
+
 ## 2.1 — live calls
 
 Everything on the desk now refreshes on its own and shows the measured age of its source's own stamp, never a blanket label.
