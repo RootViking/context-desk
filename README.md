@@ -96,6 +96,10 @@ Log each trade after the fill: planned vs actual entry (price and ET time), cont
 
 Flags (each cites its note in `src/domain/journal.ts`): held past the deepest planned cut; chased (your mark, or fill more than your chase tolerance above the planned entry — tolerance is your setting); entry after 09:45 ET; second trade the same day; news day; spread 10%+ of the midpoint; premium over 10% of Net Liq. Stats are counts and realized P/L after the recorded commission. History only, no forecasts.
 
+## Open-trade ticket and in-trade banner
+
+The ticket on `/journal` takes Net Liq (typed by you; the same value as the desk's account size), the option premium, bid/ask, and an optional contract count. It shows the max premium (10% of Net Liq), max contracts, the LIMIT sell (+10% + $2, with the arithmetic), the cut prices at your cut levels, the spread check, and a countdown to the 09:30–09:45 ET window that skips NYSE holidays and weekends. “Open trade (log to journal)” writes an open journal entry. While any entry has no exit, an amber “In a trade” banner stays at the top of the desk and the journal with the LIMIT and cut prices; closing it there fills the exit on that entry. Nothing is sent to a broker, and the prices are what you typed, not a live quote.
+
 ## Market calendar
 
 `src/domain/market-data/nyse-calendar-2026-2027.json` lists NYSE full-day closures and 1:00 p.m. ET early closes for 2026–2027 from <https://www.nyse.com/markets/hours-calendars> (retrieved 2026-11-28). The session clock uses it: holidays are closed, early-close days end the regular session at 13:00 ET. A year outside the file is shown as “Holiday calendar not loaded”; update the file each year.
@@ -206,4 +210,4 @@ Unit tests cover Eastern dates across the March 2026 spring-forward and November
 
 ## Not in this desk
 
-No order ticket, no account login, no key collection, no live quote, no automatic green check, no made-up quote, target, fee, or market condition, and no claim that one unchecked item forbids a trade. The chart and the direction read are delayed context and estimates, never signals.
+No broker order ticket (the open-trade ticket only does math and logs to the journal), no account login, no key collection, no live quote, no automatic green check, no made-up quote, target, fee, or market condition, and no claim that one unchecked item forbids a trade. The chart and the direction read are delayed context and estimates, never signals.

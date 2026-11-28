@@ -36,6 +36,10 @@ export function useJournal() {
 
   useEffect(() => {
     void reload();
+    // Re-read when the tab comes back, so a trade closed on another page clears the banner here too.
+    const onFocus = () => void reload();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [reload]);
 
   const save = useCallback(
