@@ -90,6 +90,12 @@ LIMIT sell price = (debit × 100 × contracts × 1.10 + $2) ÷ (100 × contracts
 
 Cut levels (−10% / −15%) are **not** in the notes; the notes only say to take the loss on a wrong entry and never let a contract go to zero. They are kept as editable settings (`PLAN10_SETTINGS`), labeled as yours.
 
+## Trade journal (`/journal`)
+
+Log each trade after the fill: planned vs actual entry (price and ET time), contracts, Net Liq typed by hand, bid/ask at entry, news-day and “I chased” marks, exit price/time/reason, and notes. Entries are saved to `data/journal.json` in this project folder (gitignored) through `/api/journal`, validated with zod on the server. Writes are accepted only from the desk page on loopback (Host and Origin must be loopback, JSON content type, same-origin fetch), so another site open in the browser cannot post into it.
+
+Flags (each cites its note in `src/domain/journal.ts`): held past the deepest planned cut; chased (your mark, or fill more than your chase tolerance above the planned entry — tolerance is your setting); entry after 09:45 ET; second trade the same day; news day; spread 10%+ of the midpoint; premium over 10% of Net Liq. Stats are counts and realized P/L after the recorded commission. History only, no forecasts.
+
 ## Market calendar
 
 `src/domain/market-data/nyse-calendar-2026-2027.json` lists NYSE full-day closures and 1:00 p.m. ET early closes for 2026–2027 from <https://www.nyse.com/markets/hours-calendars> (retrieved 2026-11-28). The session clock uses it: holidays are closed, early-close days end the regular session at 13:00 ET. A year outside the file is shown as “Holiday calendar not loaded”; update the file each year.
