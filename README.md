@@ -69,9 +69,30 @@ Data is stored in this browser under `context-desk.workspace.v1`. No account or 
 
 This dev server’s loopback address is reachable on the machine that runs it. It is not a hosted preview. Opening it here does not publish the draft.
 
-## Netlify
+## Local only, no deploy
 
-`netlify.toml` is the build contract for a later Netlify site. Build command `next build`, publish directory `.next`, Node 22. Netlify’s Next.js runtime turns the App Router and the `/api/ticker`, `/api/fed`, and `/api/x` route handlers into Functions. Those handlers use ordinary `fetch` to public HTTPS hosts. Yahoo and SEC run in parallel, and each request aborts at 8 seconds. No API key is required. The in-memory cache lives only as long as one function instance. A missing `data/x-snapshot.json` leaves the X route disconnected. This file does not deploy the site.
+The desk is meant to run only on the machine that runs TC2000, at `http://127.0.0.1:43123`. There is no hosting config in this repo on purpose (the old `netlify.toml` was removed). Every `/api/*` route is unauthenticated by design: the dev server binds to loopback, so only this computer can reach them. Deployed anywhere public, those routes would be an open proxy to Yahoo, Cboe, SEC, the Fed, and (with keys set) Alpaca. Do not deploy it.
+
+## Plan 10% numbers and where they come from
+
+`src/domain/plan-rules.ts` holds the Plan 10% numbers, each with the note it comes from in the Option Millionaire vault:
+
+| Rule | Value | Note |
+| --- | --- | --- |
+| Contract target | +10% | `05 - Gestion y Planes/Planes de Inversion.md` (PLAN 10%) |
+| Commission added to the target | $2 per order | same note, worked example; `07 - Herramientas/Pre-Trade Checklist.html` “Comisión buffer” |
+| Max premium | 10% of Net Liq | `Reglas que Respeto y Sigo.md`; `Planes de Inversion.md` (Gestión de riesgo) |
+| Max bid/ask spread | under 10% | `What are options?/Options.md`; `Pre-Trade Checklist.html` |
+| Entry window | first 15 minutes (09:30–09:45 ET) | `Planes de Inversion.md` |
+| Trades per day | 1 | `Planes de Inversion.md` |
+
+LIMIT sell price = (debit × 100 × contracts × 1.10 + $2) ÷ (100 × contracts), rounded up to the cent. The course example: $0.50 → $50 × 1.10 = $55 + $2 = $57 → LIMIT $0.57.
+
+Cut levels (−10% / −15%) are **not** in the notes; the notes only say to take the loss on a wrong entry and never let a contract go to zero. They are kept as editable settings (`PLAN10_SETTINGS`), labeled as yours.
+
+## Market calendar
+
+`src/domain/market-data/nyse-calendar-2026-2027.json` lists NYSE full-day closures and 1:00 p.m. ET early closes for 2026–2027 from <https://www.nyse.com/markets/hours-calendars> (retrieved 2026-11-28). The session clock uses it: holidays are closed, early-close days end the regular session at 13:00 ET. A year outside the file is shown as “Holiday calendar not loaded”; update the file each year.
 
 ## What the screen does
 

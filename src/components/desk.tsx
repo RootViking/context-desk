@@ -54,6 +54,7 @@ import { WatchlistBar } from "@/components/watchlist-bar";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { readDirection } from "@/domain/direction";
 import { LIVE_NOTE } from "@/domain/session-clock";
+import { describeSessionDay, sessionDay } from "@/domain/market-calendar";
 import { useAlertSound } from "@/components/use-alert-sound";
 import { useLive, type LiveState } from "@/components/use-live";
 import { candlesToBarObservations, type Timeframe } from "@/domain/bars";
@@ -390,7 +391,7 @@ export function Desk() {
           </div>
           <p className="meta symbol-facts">
             {clock.sessionLabel}
-            {clock.weekend ? " · Weekend" : ""}
+            {` · ${describeSessionDay(sessionDay(sessionDate))}`}
             {clock.matchesEasternToday ? " · today ET" : " · manual date"}
             {" · "}
             {ticker.result

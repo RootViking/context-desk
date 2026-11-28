@@ -1,0 +1,37 @@
+{
+  "schema": "context-desk.market-calendar.v1",
+  "exchange": "NYSE",
+  "source": "https://www.nyse.com/markets/hours-calendars",
+  "retrievedOn": "2026-11-28",
+  "note": "Full-day closures and 1:00 p.m. ET early closes as published by NYSE for 2026 and 2027. Eligible options close at 1:15 p.m. ET on early-close days. Re-check the source before relying on a later year; years not listed here are treated as unknown, not open.",
+  "years": [2026, 2027],
+  "earlyCloseTimeEt": "13:00",
+  "earlyCloseOptionsTimeEt": "13:15",
+  "holidays": [
+    { "date": "2026-01-01", "name": "New Year's Day" },
+    { "date": "2026-01-19", "name": "Martin Luther King, Jr. Day" },
+    { "date": "2026-02-16", "name": "Washington's Birthday" },
+    { "date": "2026-04-03", "name": "Good Friday" },
+    { "date": "2026-05-25", "name": "Memorial Day" },
+    { "date": "2026-06-19", "name": "Juneteenth National Independence Day" },
+    { "date": "2026-07-03", "name": "Independence Day (observed)" },
+    { "date": "2026-09-07", "name": "Labor Day" },
+    { "date": "2026-11-26", "name": "Thanksgiving Day" },
+    { "date": "2026-12-25", "name": "Christmas Day" },
+    { "date": "2027-01-01", "name": "New Year's Day" },
+    { "date": "2027-01-18", "name": "Martin Luther King, Jr. Day" },
+    { "date": "2027-02-15", "name": "Washington's Birthday" },
+    { "date": "2027-03-26", "name": "Good Friday" },
+    { "date": "2027-05-31", "name": "Memorial Day" },
+    { "date": "2027-06-18", "name": "Juneteenth National Independence Day (observed)" },
+    { "date": "2027-07-05", "name": "Independence Day (observed)" },
+    { "date": "2027-09-06", "name": "Labor Day" },
+    { "date": "2027-11-25", "name": "Thanksgiving Day" },
+    { "date": "2027-12-24", "name": "Christmas Day (observed)" }
+  ],
+  "earlyCloses": [
+    { "date": "2026-11-27", "name": "Day after Thanksgiving" },
+    { "date": "2026-12-24", "name": "Christmas Eve" },
+    { "date": "2027-11-26", "name": "Day after Thanksgiving" }
+  ]
+}
