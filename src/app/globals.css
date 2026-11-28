@@ -1546,3 +1546,149 @@ dl.math dd {
 .nowrap {
   white-space: nowrap;
 }
+
+/* M1: open-trade ticket and in-trade banner */
+
+.journal-left {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.ticket h2,
+.ticket h3 {
+  margin: 0;
+}
+
+.ticket h3 {
+  font-size: 1.05rem;
+  margin-top: 0.4rem;
+}
+
+.countdown {
+  margin: 0.6rem 0 0.2rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--color-rule);
+  background: var(--color-paper);
+}
+
+.countdown p {
+  margin: 0;
+}
+
+.countdown-open {
+  border-color: var(--color-signal);
+  background: var(--color-signal-wash);
+}
+
+.ticket-out {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.8rem 0 0.4rem;
+}
+
+.ticket-out > div {
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  padding: 0.45rem 0.6rem;
+}
+
+.ticket-out dt {
+  font-size: 0.8rem;
+  color: var(--color-ink-soft);
+}
+
+.ticket-out dd {
+  margin: 0.1rem 0 0;
+}
+
+.ticket-big dd.mono {
+  font-size: 1.3rem;
+}
+
+.ticket-warnings {
+  margin: 0.5rem 0;
+  padding: 0.45rem 0.65rem 0.45rem 1.4rem;
+  background: var(--color-amber-wash);
+  border: 1px solid var(--color-amber);
+  color: var(--color-amber);
+}
+
+p.ticket-warnings {
+  padding-left: 0.65rem;
+}
+
+.ticket-open {
+  border-top: 1px solid var(--color-rule);
+  margin-top: 0.7rem;
+  padding-top: 0.4rem;
+}
+
+.ticket-open .check-inline {
+  margin: 0.7rem 0 0.2rem;
+}
+
+.in-trade {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--color-amber);
+  color: var(--color-paper);
+  padding: 0.5rem 0;
+  border-bottom: 2px solid #0e0d0c;
+}
+
+.in-trade a {
+  color: var(--color-paper);
+  text-decoration: underline;
+}
+
+.in-trade p {
+  margin: 0;
+}
+
+.in-trade-title {
+  font-size: 1.05rem;
+}
+
+.in-trade-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+
+.in-trade-facts {
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.in-trade-note {
+  font-size: 0.8rem;
+  margin-top: 0.3rem !important;
+}
+
+.close-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.close-form .control {
+  width: auto;
+  max-width: 8.5rem;
+  padding: 0.2rem 0.4rem;
+}
+
+.close-form :focus-visible {
+  outline-color: var(--color-paper);
+}
+
+.close-error {
+  flex-basis: 100%;
+  font-weight: 600;
+}

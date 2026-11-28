@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { StandaloneInTradeBanner } from "@/components/in-trade-banner";
 import {
   addChecklistEvidence,
   addEarnings,
@@ -284,6 +285,7 @@ export function Desk() {
       <a className="skip" href="#feed">Skip to headlines</a>
       <a className="skip" href="#participation">Skip to tape</a>
       <a className="skip" href="#checklist">Skip to checklist</a>
+      <StandaloneInTradeBanner />
       <Mast
         sessionDate={sessionDate}
         nowLabel={clock.nowLabel}
@@ -610,7 +612,7 @@ function Mast({
               {help ? <Drawer label="Help" title="How the marks work">{help}</Drawer> : null}
               {sources ? <Drawer label="Sources" title="Sources, calendar, and company notes" wide>{sources}</Drawer> : null}
               {contract ? <Drawer label="Contract" title="Exact contract, after the look" wide>{contract}</Drawer> : null}
-              <Button asChild variant="outline"><Link href="/journal">Journal</Link></Button>
+              <Button asChild variant="outline"><Link href="/journal">Ticket &amp; journal</Link></Button>
             </div>
           ) : null}
         </div>
