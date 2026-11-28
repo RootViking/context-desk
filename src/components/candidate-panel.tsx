@@ -33,7 +33,7 @@ export function useAccountSize(): [number | null, (value: string) => void, strin
 
 /**
  * CALL or PUT with a strike. Side from your entry or the lean, strike at the money on the Academy's
- * expiration, with the spread check, the +10% target, and 10%-of-account sizing. Interpretation only.
+ * expiration, with the spread check, the +10% LIMIT target with the ~$2 commission, and 10%-of-account sizing. Interpretation only.
  */
 export function CandidatePanel({ symbol, candidate, chainLoaded, chainLoading, chainAge, quoteLine, accountRaw, onAccount, onLoadChain, onUse }: { symbol: string; candidate: ContractCandidate; chainLoaded: boolean; chainLoading: boolean; chainAge: StampAge | null; quoteLine: string; accountRaw: string; onAccount: (value: string) => void; onLoadChain: () => void; onUse: (pick: ChainPick) => void }) {
   const side = candidate.side;
@@ -82,8 +82,9 @@ export function CandidatePanel({ symbol, candidate, chainLoaded, chainLoading, c
             <dd className="mono">{candidate.premiumPerContract === null ? <span className="unknown-word">Unknown</span> : `$${candidate.premiumPerContract.toFixed(0)}`}</dd>
           </div>
           <div>
-            <dt>+10% target</dt>
+            <dt>LIMIT sell (+10% + $2 comm.)</dt>
             <dd className="mono">{candidate.targetPrice === null ? <span className="unknown-word">Unknown</span> : candidate.targetPrice.toFixed(2)}</dd>
+            {candidate.targetExpression ? <dd className="formula">{candidate.targetExpression}</dd> : null}
           </div>
           <div>
             <dt>Contracts at 10% of account</dt>

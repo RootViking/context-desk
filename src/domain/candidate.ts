@@ -1,5 +1,6 @@
 import { expirations, nearMoney, pickExpiration, roots, spreadRead, type ChainContract, type ChainUnderlying } from "@/domain/chain-parse";
 import type { DirectionRead } from "@/domain/direction";
+import { limitSellTarget, PLAN10_RULES } from "@/domain/plan-rules";
 
 export type CandidateSide = "call" | "put";
 
@@ -23,8 +24,14 @@ export type ContractCandidate = {
   wide: boolean | null;
   /** Ask × multiplier. The premium for one contract if filled at the ask. */
   premiumPerContract: number | null;
-  /** Academy target: the contract price up 10%. */
+  /**
+   * Plan 10% LIMIT sell price: (ask × 100 × contracts × 1.10 + $2 commission) ÷ (100 × contracts),
+   * rounded up to the cent. Contracts are the 10%-of-account count, or 1 when that is unknown or 0.
+   * Source: Planes de Inversion.md (PLAN 10%) and Pre-Trade Checklist.html.
+   */
   targetPrice: number | null;
+  /** The arithmetic behind targetPrice, shown under it. */
+  targetExpression: string | null;
   /** 10% of the account as premium invested, the Academy cap, divided by one contract's premium. */
   contractsFor10Pct: number | null;
   budget10Pct: number | null;
@@ -33,9 +40,16 @@ export type ContractCandidate = {
 };
 
 export const CANDIDATE_NOTE =
-  "A candidate is the desk’s reading of delayed bars and a delayed chain, put into the Academy’s shape: nearest expiration, 10% of the account as premium, +10% contract target, spread under 10%. It is interpretation. It is not a signal, not a forecast, and not an order. Strike selection is a desk default, not an Academy rule.";
+  "A candidate is the desk’s reading of delayed bars and a delayed chain, put into the Academy’s shape: nearest expiration, 10% of the account as premium, +10% contract target plus the ~$2 commission, spread under 10%. It is interpretation. It is not a signal, not a forecast, and not an order. Strike selection is a desk default, not an Academy rule.";
 
-const MULTIPLIER = 100;
+const MULTIPLIER = PLAN10_RULES.contractMultiplier;
+
+function candidateTarget(ask: number | null, contracts: number | null): { targetPrice: number | null; targetExpression: string | null } {
+  if (ask === null || ask <= 0) return { targetPrice: null, targetExpression: null };
+  const count = contracts !== null && contracts >= 1 ? contracts : 1;
+  const target = limitSellTarget({ debit: ask, contracts: count });
+  return { targetPrice: target.limitPrice, targetExpression: `${count} contract${count === 1 ? "" : "s"} at the ask: ${target.expression}` };
+}
 
 /**
  * CALL or PUT with a strike, from the direction read and the Cboe delayed chain.
@@ -89,6 +103,7 @@ export function contractCandidate(input: {
     wide: null,
     premiumPerContract: null,
     targetPrice: null,
+    targetExpression: null,
     contractsFor10Pct: null,
     budget10Pct: input.accountSize && input.accountSize > 0 ? input.accountSize * 0.1 : null,
     underlyingPrice: chain?.underlying?.price ?? null,
@@ -144,7 +159,7 @@ export function contractCandidate(input: {
     spreadPct: s.spreadPct,
     wide: s.wide,
     premiumPerContract: premium,
-    targetPrice: contract.ask !== null ? Math.round(contract.ask * 1.1 * 100) / 100 : null,
+    ...candidateTarget(contract.ask, contracts),
     contractsFor10Pct: contracts,
     cautions,
   };

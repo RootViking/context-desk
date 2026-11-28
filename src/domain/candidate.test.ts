@@ -39,7 +39,9 @@ describe("candidate", () => {
     expect(c.strike).toBe(100);
     expect(c.expiry).toBe("2026-11-20");
     expect(c.premiumPerContract).toBeCloseTo(110);
-    expect(c.targetPrice).toBeCloseTo(1.21);
+    // 4 contracts at the 1.10 ask: $440 × 1.10 = $484 + $2 = $486 ÷ 400 = 1.215 → 1.22
+    expect(c.targetPrice).toBe(1.22);
+    expect(c.targetExpression).toContain("+ $2.00 commission");
     expect(c.contractsFor10Pct).toBe(4);
     expect(c.wide).toBe(false);
   });

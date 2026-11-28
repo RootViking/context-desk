@@ -1,18 +1,24 @@
+import { sessionDay } from "@/domain/market-calendar";
 import { isoToEasternLocal } from "@/domain/time";
 
 export type MarketPhase = "pre" | "regular" | "after" | "closed";
 
-/** Regular session 09:30–16:00 ET, Monday to Friday. Exchange holidays are not known here and count as a weekday. */
+/**
+ * Regular session 09:30–16:00 ET on NYSE trading days. NYSE holidays are closed all day.
+ * On NYSE early-close days the regular session ends at 13:00 and the late session at 17:00
+ * (per the NYSE hours page). Years outside the calendar file fall back to the weekday rule.
+ */
 export function marketPhase(now: Date): MarketPhase {
   const local = isoToEasternLocal(now.toISOString());
   if (!local) return "closed";
   const [date, clock] = local.split("T");
-  const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
-  if (weekday === 0 || weekday === 6) return "closed";
+  const day = sessionDay(date);
+  if (day.kind === "weekend" || day.kind === "holiday") return "closed";
+  const early = day.kind === "early-close";
   if (clock < "04:00") return "closed";
   if (clock < "09:30") return "pre";
-  if (clock < "16:00") return "regular";
-  if (clock < "20:00") return "after";
+  if (clock < (early ? "13:00" : "16:00")) return "regular";
+  if (clock < (early ? "17:00" : "20:00")) return "after";
   return "closed";
 }
 
