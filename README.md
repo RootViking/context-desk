@@ -1,8 +1,51 @@
 # Context desk
 
-Personal trading context desk. One screen for complementary trade context: a per-symbol checklist, sourced headlines, fundamentals you type in, an exact-option capture, and the public Federal Reserve calendar.
+Personal options terminal built around the Option Millionaire method: Bollinger Bands first, moving averages second. One screen for a delayed context chart, a direction read, the tape, sourced headlines, the six-row pre-trade checklist, the Cboe delayed option chain, and the public Federal Reserve calendar.
 
-It is not a broker, not a chart, and not a quote service. TC2000 stays the source for 15-minute, hour, and day Bollinger Bands, moving averages, and candles. Orders stay on the Thinkorswim phone. Nothing in this desk submits an order or marks a TC2000 condition for you.
+It is not a broker and not a live quote service. TC2000 stays the chart of record for 15-minute, hour, and day Bollinger Bands, moving averages, trendlines, and candles; the chart here is delayed context drawn from the same kind of bars. Orders stay on the Thinkorswim phone. Nothing in this desk submits an order or marks a checklist row for you.
+
+## Desktop app
+
+[desktop/context-desk-app.html](desktop/context-desk-app.html) is published as a private Claude artifact, "Context Desk Live", built on Claude's Install as app feature. Install it from the Claude desktop app and it opens in its own window with its own icon.
+
+- It reads one compact snapshot from `GET /api/desk?symbol=SPY&chain=1&account=5000` on `127.0.0.1:43123`. The snapshot reuses every loader and rule the desk uses and carries each feed's stamp age.
+- If the desk is not running, the app starts `npm run dev` in the folder you give it and stops it when you quit.
+- It puts the selected symbol, price, and lean in the macOS menu bar, badges the Dock icon with the lean or CALL/PUT, and sends a notification when your 15-minute entry conditions appear or the event risk turns to "news first". Cmd+1 to Cmd+6 switch symbols.
+- It needs full access to run commands, which Claude allows only for artifacts written inside your own account. Earnings dates live in the desk's browser workspace, so the app reads them as Unknown.
+
+## 2.1 — live calls
+
+Everything on the desk now refreshes on its own and shows the measured age of its source's own stamp, never a blanket label.
+
+- **Quote tick.** The selected symbol's last price is polled every 10 s in the regular session (30 s pre/post, off when closed). With `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` in `.env.local` (free Basic plan), the price comes from Alpaca's licensed real-time IEX feed. Without keys it comes from the unofficial Yahoo chart stamp, which measured seconds old in the session. The provider and the stamp age sit in the mast, and the last candle on the chart carries the quote between bar refreshes. SPX always uses Yahoo.
+- **Pulse strip.** SPY, QQQ, TSLA, SPCX, NVDA, META in one row: price, change since the open, today's minute line, the 15-minute lean for the selected name, and each cell's stamp age (fresh under 30 s, lagging under 5 min, stale beyond). Click a cell to select it.
+- **Bars** refresh every 30 s in the session. **Wire** headlines refresh every fourth tick. The chain refreshes every third tick once loaded.
+- **Candidate.** CALL or PUT with a strike: the side from your 15-minute entry when it is present, else from the combined lean at medium or high confidence; the Academy expiration; the at-the-money strike on the Cboe chain with bid/ask, spread (wide at 10%), premium per contract, the +10% contract target, and how many contracts 10% of the account buys. Account size is kept in this browser only. Interpretation, not a signal, not an order. Strike selection is a desk default, not an Academy rule.
+- **Live analysis.** A narrative line per timeframe, rebuilt every refresh, plus a log of what changed between reads: lean, band exits, volatility state, MA stack, stochastic crosses, 2× volume, entry conditions appearing or dropping.
+- **Wire.** CNBC (top news, finance), MarketWatch top stories, Nasdaq markets, Federal Reserve press, and SEC press releases, titles and links only, filtered to "names this symbol", "names a watchlist symbol", "macro", or all. Each title gets a keyword tone dot (labeled as a keyword read) and watchlist tags. A "Noticia mata estrategia" box puts FOMC day, earnings within a day, and fresh naming headlines ahead of the chart.
+- **Chart.** Volume pane with 2× bars highlighted, a 12/3 stochastic pane, and arrows on every close outside the bands, colored when the bands widen. A lean gauge and per-component bars sit in Direction.
+
+What is still not live, by licence: the Cboe chain is 15-minute delayed by Cboe, and its stamp age is shown. Real-time options quotes need a licensed feed (Schwab Trader API with your Thinkorswim account, or Tradier with a brokerage account). The provider slot in `src/server/quote-client.ts` is where that lands. See [docs/ROADMAP-2.0.md](docs/ROADMAP-2.0.md).
+
+## 2.0 — what is new
+
+- **Delayed chart.** Candles with Bollinger 20,2 and the 20/40/100/200 simple averages on 15-minute, hour, and day, drawn with [lightweight-charts](https://github.com/tradingview/lightweight-charts) (Apache-2.0). Times are Eastern. No drawing tools; trendlines stay a TC2000 look.
+- **Direction read.** Each timeframe is scored with the notes' weights (Bollinger 50, moving averages 25, candle 15, stochastic 5, volume 5) into a lean from −100 to +100, then combined Day 45 · Hour 35 · 15-minute 20. Confidence is low unless all three agree. The panel shows %B, bandwidth percentile (squeeze / normal / expanding / high), the MA stack, and the latest candle per frame.
+- **Your entry check.** The provisional rule on file, a 15-minute close outside the bands as they widen plus an agreeing candle, with hour and day not against it and price not extended past the band. Met and missing conditions are listed; nothing is rounded up.
+- **Strategy candidates.** The twelve Option Millionaire setups matched on what bars can show. Trendlines and the Worden trigger are listed as "verify in TC2000", never assumed.
+- **Base rates.** On the symbol's own loaded 15-minute bars: after a widening band exit, how often price continued over the next four bars, with sample counts. History, not a forecast.
+- **Tape from bars.** One button loads 30 sessions of delayed 15-minute bars for SPY, QQQ, NVDA, and the selected symbol, so relative volume baselines and the block fill themselves. Typed bars still work and are replaced only in the same window.
+- **Cboe delayed chain.** In Contract: the Academy expiration pick (nearest, or next after 10:30 ET), near-the-money calls and puts with bid/ask, spread percent marked wide at 10%, delta, IV, and open interest. Clicking a quote copies root, right, strike, expiry, bid, ask, source, and delay into the capture. Debit, multiplier, contracts, and stop stay yours.
+- **NVDA** is now a watchlist chip as well as a block member.
+
+Data sources added in 2.0 and their labels:
+
+| Source | Mode | Label in the UI |
+| --- | --- | --- |
+| Yahoo Finance chart endpoint (`query1.finance.yahoo.com/v8/finance/chart`) | Public read, unofficial | "Delayed context, not TC2000". Not a live feed, not a quote. Same guards as the RSS reader: allowlisted host, no redirects, 8 s timeout, 4 MB cap, 60 s cache. Intraday rows outside 09:30–16:00 ET are dropped. |
+| Cboe delayed quotes (`cdn-api.cboe.com/api/global/delayed_quotes/options`) | Public read, labeled 15-minute delayed by Cboe | "Not live. Not a quote for an order." Loaded on request because a chain is 1.5–13 MB. SPX, SPXW, and SPXO roots stay separate. Cboe's terms for automated reads were not reviewed. |
+
+The direction read, entry check, strategy candidates, and base rates are estimates from delayed bars. They are not signals and do not change any review mark or observation.
 
 This is a local unpublished draft. It does not claim market readiness or profitability.
 
@@ -22,13 +65,44 @@ npm run lint
 npm run build
 ```
 
-Data is stored in this browser under `context-desk.workspace.v1`. No account, no API key, and no environment variable is required. The Federal Reserve reader, the Yahoo Finance symbol RSS reader, and the SEC submissions reader run server-side when you open the desk.
+Data is stored in this browser under `context-desk.workspace.v1`. No account or API key is required; copy `.env.example` to `.env.local` and add Alpaca keys for the licensed real-time stock quote. The Federal Reserve reader, the Yahoo Finance symbol RSS reader, and the SEC submissions reader run server-side when you open the desk.
 
 This dev server’s loopback address is reachable on the machine that runs it. It is not a hosted preview. Opening it here does not publish the draft.
 
-## Netlify
+## Local only, no deploy
 
-`netlify.toml` is the build contract for a later Netlify site. Build command `next build`, publish directory `.next`, Node 22. Netlify’s Next.js runtime turns the App Router and the `/api/ticker`, `/api/fed`, and `/api/x` route handlers into Functions. Those handlers use ordinary `fetch` to public HTTPS hosts. Yahoo and SEC run in parallel, and each request aborts at 8 seconds. No API key is required. The in-memory cache lives only as long as one function instance. A missing `data/x-snapshot.json` leaves the X route disconnected. This file does not deploy the site.
+The desk is meant to run only on the machine that runs TC2000, at `http://127.0.0.1:43123`. There is no hosting config in this repo on purpose (the old `netlify.toml` was removed). Every `/api/*` route is unauthenticated by design: the dev server binds to loopback, so only this computer can reach them. Deployed anywhere public, those routes would be an open proxy to Yahoo, Cboe, SEC, the Fed, and (with keys set) Alpaca. Do not deploy it.
+
+## Plan 10% numbers and where they come from
+
+`src/domain/plan-rules.ts` holds the Plan 10% numbers, each with the note it comes from in the Option Millionaire vault:
+
+| Rule | Value | Note |
+| --- | --- | --- |
+| Contract target | +10% | `05 - Gestion y Planes/Planes de Inversion.md` (PLAN 10%) |
+| Commission added to the target | $2 per order | same note, worked example; `07 - Herramientas/Pre-Trade Checklist.html` “Comisión buffer” |
+| Max premium | 10% of Net Liq | `Reglas que Respeto y Sigo.md`; `Planes de Inversion.md` (Gestión de riesgo) |
+| Max bid/ask spread | under 10% | `What are options?/Options.md`; `Pre-Trade Checklist.html` |
+| Entry window | first 15 minutes (09:30–09:45 ET) | `Planes de Inversion.md` |
+| Trades per day | 1 | `Planes de Inversion.md` |
+
+LIMIT sell price = (debit × 100 × contracts × 1.10 + $2) ÷ (100 × contracts), rounded up to the cent. The course example: $0.50 → $50 × 1.10 = $55 + $2 = $57 → LIMIT $0.57.
+
+Cut levels (−10% / −15%) are **not** in the notes; the notes only say to take the loss on a wrong entry and never let a contract go to zero. They are kept as editable settings (`PLAN10_SETTINGS`), labeled as yours.
+
+## Trade journal (`/journal`)
+
+Log each trade after the fill: planned vs actual entry (price and ET time), contracts, Net Liq typed by hand, bid/ask at entry, news-day and “I chased” marks, exit price/time/reason, and notes. Entries are saved to `data/journal.json` in this project folder (gitignored) through `/api/journal`, validated with zod on the server. Writes are accepted only from the desk page on loopback (Host and Origin must be loopback, JSON content type, same-origin fetch), so another site open in the browser cannot post into it.
+
+Flags (each cites its note in `src/domain/journal.ts`): held past the deepest planned cut; chased (your mark, or fill more than your chase tolerance above the planned entry — tolerance is your setting); entry after 09:45 ET; second trade the same day; news day; spread 10%+ of the midpoint; premium over 10% of Net Liq. Stats are counts and realized P/L after the recorded commission. History only, no forecasts.
+
+## Open-trade ticket and in-trade banner
+
+The ticket on `/journal` takes Net Liq (typed by you; the same value as the desk's account size), the option premium, bid/ask, and an optional contract count. It shows the max premium (10% of Net Liq), max contracts, the LIMIT sell (+10% + $2, with the arithmetic), the cut prices at your cut levels, the spread check, and a countdown to the 09:30–09:45 ET window that skips NYSE holidays and weekends. “Open trade (log to journal)” writes an open journal entry. While any entry has no exit, an amber “In a trade” banner stays at the top of the desk and the journal with the LIMIT and cut prices; closing it there fills the exit on that entry. Nothing is sent to a broker, and the prices are what you typed, not a live quote.
+
+## Market calendar
+
+`src/domain/market-data/nyse-calendar-2026-2027.json` lists NYSE full-day closures and 1:00 p.m. ET early closes for 2026–2027 from <https://www.nyse.com/markets/hours-calendars> (retrieved 2026-11-28). The session clock uses it: holidays are closed, early-close days end the regular session at 13:00 ET. A year outside the file is shown as “Holiday calendar not loaded”; update the file each year.
 
 ## What the screen does
 
@@ -103,8 +177,8 @@ Workspace JSON is version `1`. Unreadable JSON or another version is left untouc
 | Demo fixtures | Demo, off by default | Invented examples. Not market data. |
 | TC2000 | Manual, outside this app | Not embedded, scraped, or replaced. |
 | Thinkorswim / Schwab | Not connected | No order API. Phone execution only. |
-| Intraday 15-minute bars | Manual | No documented keyless consolidated bar feed. Nasdaq bars need a bearer token. Relative volume, SPY/QQQ setup alignment, and the SPY/QQQ/NVDA block use bars you type or import. A typed bar is not a live quote. Time and sales, bid/ask side, and book depth are unavailable. An up bar is not a buy. |
-| Block comparison | Manual | SPY, QQQ, NVDA, plus the selected symbol when it is not already one of those three. Completed 15-minute percent and session-open percent. Same, opposite, mixed, unchanged, or incomplete. Not a leader and not Academy confirmation. |
+| Intraday 15-minute bars | Typed, imported, or loaded (delayed) | The Load button reads the unofficial Yahoo chart endpoint for 30 sessions of 15-minute bars and converts them to tape rows. Delayed and unofficial, not a live quote. Time and sales, bid/ask side, and book depth are unavailable. An up bar is not a buy. |
+| Block comparison | Typed or loaded | SPY, QQQ, NVDA, plus the selected symbol when it is not already one of those three. Completed 15-minute percent and session-open percent. Same, opposite, mixed, unchanged, or incomplete. Not a leader and not Academy confirmation. |
 | SpaceX / SPCX | Listed stock, public reads where the other adapters already apply | SEC submissions CIK 0001181412 returned ticker SPCX on Nasdaq on 2026-11-09. Form 10-Q filed 2026-10-22 (`0001628280-26-066880`) registers Class A common stock, symbol SPCX, on Nasdaq and Nasdaq Texas. Yahoo symbol RSS answered for SPCX as an aggregator. Nasdaq Trader News DTN2026-8 says this listing was set for June 12, 2026 and that SPCX previously named a different security. Not TSLA. No synthetic price, option, or RVOL. |
 
 Launchers that this environment actually received HTTP 200 for: Federal Reserve calendar, monetary-policy feed, and feed directory; Finviz AAPL (redirected to `/stock`); Yahoo AAPL and `^GSPC`; CNBC AAPL and `.SPX`; OptionSlam AAPL. MarketWatch, Bloomberg, and WSJ refused the automated request (401 or 403). Those links are still offered and marked unverified. Other symbols use the same path pattern and were not each checked.
@@ -136,4 +210,4 @@ Unit tests cover Eastern dates across the March 2026 spring-forward and November
 
 ## Not in this desk
 
-No order ticket, no account login, no key collection, no chart, no technical scanner, no automatic green check, no made-up quote, target, fee, or market condition, and no claim that one unchecked item forbids a trade.
+No broker order ticket (the open-trade ticket only does math and logs to the journal), no account login, no key collection, no live quote, no automatic green check, no made-up quote, target, fee, or market condition, and no claim that one unchecked item forbids a trade. The chart and the direction read are delayed context and estimates, never signals.

@@ -1,0 +1,791 @@
+<title>Context Desk Live</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access", "notifications", "menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+/* Layout: a trading-desk window. Draggable title strip, symbol rail, then a two-column board
+   (read + candidate left, chart + analysis right), news under it. One committed dark look, the desk's own palette. */
+:root {
+  color-scheme: dark;
+  --paper: #141210;
+  --raised: #1e1b18;
+  --sunk: #100e0d;
+  --rule: #3d3832;
+  --ink: #f4efe6;
+  --ink-soft: #b9b0a5;
+  --signal: #9fd0da;
+  --signal-wash: #163036;
+  --amber: #e6c27a;
+  --amber-wash: #3a311c;
+  --clay: #e7b2ab;
+  --clay-wash: #3a2624;
+  --sans: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+  --serif: "Newsreader", Georgia, serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; }
+* { box-sizing: border-box; }
+button, input, select { font: inherit; color: inherit; }
+a { color: var(--signal); }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.soft { color: var(--ink-soft); }
+.up { color: var(--signal); }
+.down { color: var(--clay); }
+.warn { color: var(--amber); }
+.unknown { color: var(--amber); }
+
+.titlebar {
+  app-region: drag; -webkit-app-region: drag;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding-block: 0.55rem;
+  padding-left: max(84px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  border-bottom: 1px solid var(--rule);
+  background: var(--sunk);
+  min-height: 44px;
+}
+.titlebar h1 { font-family: var(--serif); font-weight: 600; font-size: 1.15rem; margin: 0; letter-spacing: 0.01em; }
+.titlebar .status { font-family: var(--mono); font-size: 0.74rem; color: var(--ink-soft); }
+.titlebar .spacer { flex: 1; }
+.titlebar button, .titlebar input, .titlebar label { app-region: no-drag; -webkit-app-region: no-drag; }
+.dot { display: inline-block; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--rule); margin-right: 0.35rem; vertical-align: 0.05rem; }
+.dot.fresh { background: var(--signal); }
+.dot.lagging, .dot.closed { background: var(--amber); }
+.dot.stale { background: var(--clay); }
+
+.btn { background: var(--raised); border: 1px solid var(--rule); padding: 0.3rem 0.7rem; cursor: pointer; font-size: 0.85rem; }
+.btn:hover { border-color: var(--ink-soft); }
+.btn.primary { background: var(--signal); color: var(--paper); border-color: var(--signal); font-weight: 600; }
+.btn.on { border-color: var(--amber); color: var(--amber); }
+
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0.7rem 1.2rem; display: flex; flex-direction: column; gap: 0.7rem; }
+
+.rail { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; }
+.cell { text-align: left; background: var(--raised); border: 1px solid var(--rule); border-top: 3px solid var(--rule); padding: 0.4rem 0.55rem; cursor: pointer; display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.cell.sel { border-color: var(--amber); }
+.cell.g-fresh { border-top-color: var(--signal); }
+.cell.g-lagging, .cell.g-closed { border-top-color: var(--amber); }
+.cell.g-stale { border-top-color: var(--clay); }
+.cell .sym { font-family: var(--mono); font-weight: 700; display: flex; justify-content: space-between; }
+.cell .px { font-family: var(--mono); font-size: 1.2rem; }
+.cell .chg, .cell .age { font-family: var(--mono); font-size: 0.7rem; }
+.cell svg { width: 100%; height: 22px; display: block; }
+
+.board { display: grid; grid-template-columns: minmax(20rem, 0.9fr) minmax(0, 1.5fr); gap: 0.7rem; align-items: start; }
+.col { display: flex; flex-direction: column; gap: 0.7rem; min-width: 0; }
+.panel { background: var(--raised); border: 1px solid var(--rule); padding: 0.65rem 0.8rem; min-width: 0; }
+.panel h2 { font-family: var(--serif); font-weight: 600; font-size: 1.05rem; margin: 0 0 0.35rem; display: flex; align-items: baseline; gap: 0.6rem; }
+.panel h2 small { font-family: var(--mono); font-weight: 400; font-size: 0.72rem; color: var(--ink-soft); }
+.label { font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+
+.quote { display: flex; align-items: baseline; gap: 0.8rem; flex-wrap: wrap; }
+.quote .big { font-family: var(--mono); font-size: 2.2rem; line-height: 1; }
+.quote .meta { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); }
+
+.readrow { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 0.6rem; align-items: center; }
+.gauge { width: 100%; height: auto; }
+.bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.bars li { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) 2.4rem; gap: 0.4rem; align-items: center; font-size: 0.8rem; }
+.track { position: relative; height: 0.5rem; background: var(--sunk); border: 1px solid var(--rule); }
+.track::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--ink-soft); }
+.fill { position: absolute; top: 0; bottom: 0; }
+.fill.u { background: var(--signal); }
+.fill.d { background: var(--clay); }
+
+table.frames { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.78rem; margin-top: 0.4rem; }
+.frames th { text-align: left; font-weight: 500; color: var(--ink-soft); padding: 0.15rem 0.4rem 0.15rem 0; }
+.frames td { text-align: right; padding: 0.15rem 0 0.15rem 0.4rem; border-top: 1px solid var(--rule); }
+
+.entry { border: 1px solid var(--rule); background: var(--sunk); padding: 0.45rem 0.6rem; margin-top: 0.5rem; }
+.entry.on { border-color: var(--amber); background: var(--amber-wash); }
+ul.checks { list-style: none; margin: 0.25rem 0 0; padding: 0; font-size: 0.85rem; display: flex; flex-direction: column; gap: 0.15rem; }
+.checks .met::before { content: "✓ "; color: var(--signal); }
+.checks .miss::before { content: "· "; color: var(--amber); }
+.checks .miss { color: var(--ink-soft); }
+
+.cand { border-left: 4px solid var(--rule); }
+.cand.call { border-left-color: var(--signal); }
+.cand.put { border-left-color: var(--clay); }
+.candtop { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 0.8rem; align-items: start; }
+.side { font-family: var(--mono); font-weight: 700; font-size: 2.3rem; line-height: 1; }
+.cand.call .side { color: var(--signal); }
+.cand.put .side { color: var(--clay); }
+.cand.none .side { color: var(--ink-soft); }
+dl.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.35rem 0.8rem; margin: 0; }
+.facts dt { font-size: 0.7rem; color: var(--ink-soft); }
+.facts dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.inline { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; font-size: 0.85rem; }
+.inline input[type="text"] { background: var(--sunk); border: 1px solid var(--rule); padding: 0.2rem 0.4rem; width: 7rem; font-family: var(--mono); }
+.inline input.path { width: 16rem; }
+
+#chart { width: 100%; height: clamp(18rem, 44vh, 30rem); border: 1px solid var(--rule); }
+.legend { font-size: 0.72rem; color: var(--ink-soft); margin-top: 0.3rem; }
+
+ul.narr { list-style: none; margin: 0 0 0.4rem; padding: 0; font-size: 0.86rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.narr li { border-left: 2px solid var(--rule); padding-left: 0.5rem; }
+ol.log { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow-y: auto; border-top: 1px solid var(--rule); }
+.log li { display: grid; grid-template-columns: 3.6rem 3.4rem minmax(0, 1fr); gap: 0.5rem; padding: 0.25rem 0 0.25rem 0.35rem; border-bottom: 1px solid var(--rule); border-left: 3px solid transparent; font-size: 0.82rem; }
+.log li.lean-up { border-left-color: var(--signal); }
+.log li.lean-down { border-left-color: var(--clay); }
+.log li.k-entry { background: var(--amber-wash); }
+.log .t { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft); }
+
+.risk { border-left: 4px solid var(--rule); background: var(--sunk); padding: 0.45rem 0.6rem; margin-bottom: 0.5rem; }
+.risk.news_first { border-left-color: var(--clay); background: var(--clay-wash); }
+.risk.watch, .risk.unknown { border-left-color: var(--amber); }
+.risk p { margin: 0 0 0.2rem; }
+ul.wire { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 0.2rem 1rem; }
+.wire li { padding: 0.35rem 0 0.35rem 0.55rem; border-left: 2px solid var(--rule); border-bottom: 1px solid var(--rule); min-width: 0; }
+.wire li.named { border-left-color: var(--amber); }
+.wire a { color: var(--ink); text-decoration: none; font-family: var(--serif); font-size: 0.98rem; line-height: 1.25; }
+.wire a:hover { text-decoration: underline; }
+.wire .m { font-family: var(--mono); font-size: 0.7rem; color: var(--ink-soft); margin-top: 0.15rem; }
+.tone { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--ink-soft); margin-right: 0.35rem; vertical-align: 0.1rem; }
+.tone.up { background: var(--signal); }
+.tone.down { background: var(--clay); }
+.tag { font-family: var(--mono); font-size: 0.68rem; border: 1px solid var(--rule); padding: 0 0.25rem; margin-right: 0.25rem; }
+.tag.sel { border-color: var(--amber); color: var(--amber); }
+
+.intrade { background: var(--amber-wash); border: 1px solid var(--amber); border-left-width: 5px; padding: 0.55rem 0.8rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.intrade .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.1rem; }
+.intrade .tag-in { font-family: var(--mono); font-weight: 700; color: var(--amber); letter-spacing: 0.06em; }
+.intrade .what { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; }
+.intrade .lv { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.intrade .lv b { font-size: 1.15rem; }
+.intrade .lv.limit b { color: var(--signal); }
+.intrade .lv.cut b { color: var(--clay); }
+.intrade .why { font-size: 0.8rem; color: var(--ink-soft); }
+.window { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); }
+.window b { color: var(--ink); font-weight: 500; }
+.window.open b { color: var(--amber); }
+.expr { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft); margin: 0.35rem 0 0; overflow-wrap: anywhere; }
+.gate { max-width: 40rem; margin: 3rem auto; display: flex; flex-direction: column; gap: 0.8rem; }
+.gate h2 { font-family: var(--serif); font-size: 1.6rem; margin: 0; text-wrap: balance; }
+.gate p { margin: 0; line-height: 1.5; color: var(--ink-soft); }
+.gate ul { margin: 0; padding-left: 1.1rem; color: var(--ink-soft); line-height: 1.5; }
+.gate code { font-family: var(--mono); font-size: 0.85rem; color: var(--ink); }
+.err { color: var(--clay); font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap; }
+.foot { font-size: 0.72rem; color: var(--ink-soft); line-height: 1.45; }
+
+@media (max-width: 980px) {
+  .board { grid-template-columns: 1fr; }
+  .rail { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .rail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readrow, .candtop { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<header class="titlebar">
+  <h1>Context Desk Live</h1>
+  <span class="status" id="status">Starting…</span>
+  <span class="spacer"></span>
+  <button class="btn" id="pauseBtn" type="button" hidden>Pause</button>
+  <button class="btn" id="journalBtn" type="button" hidden>Ticket &amp; journal</button>
+  <button class="btn" id="openDeskBtn" type="button" hidden>Open full desk</button>
+</header>
+
+<main class="wrap">
+  <section class="gate" id="gate">
+    <h2>Your desk, in its own window.</h2>
+    <p>This app reads the context desk running on this Mac: the 10-second quote, the Bollinger and moving-average read across 15-minute, hour and day, the CALL or PUT candidate with its strike, the change log, and the news wire. It puts the selected symbol in your menu bar and notifies you when your 15-minute entry conditions appear.</p>
+    <ul>
+      <li>It starts <code>npm run dev</code> in your context-desk folder when the desk is not already running, and stops it when you quit.</li>
+      <li>It needs full access to run that command and to read <code>127.0.0.1:43123</code>. Nothing leaves this machine except the desk’s own public reads.</li>
+      <li>Every figure shows the age of its source’s own stamp. Reads are interpretation, never a signal or an order.</li>
+    </ul>
+    <div class="inline">
+      <label for="pathInput">Desk folder</label>
+      <input id="pathInput" class="path mono" type="text" value="~/projects/context-desk" spellcheck="false">
+    </div>
+    <div class="inline">
+      <button class="btn primary" id="gateBtn" type="button" hidden>Connect</button>
+      <span id="gateMsg" class="soft"></span>
+    </div>
+    <p class="err" id="gateErr" hidden></p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="intrade" id="intrade" role="status" aria-live="polite" hidden></section>
+    <div class="window" id="window" aria-live="off"></div>
+    <nav class="rail" id="rail" aria-label="Main symbols"></nav>
+
+    <div class="board">
+      <div class="col">
+        <section class="panel" aria-labelledby="readTitle">
+          <h2 id="readTitle"><span id="symTitle">SPY</span> <small id="phaseLine"></small></h2>
+          <div class="quote">
+            <span class="big" id="price">—</span>
+            <span class="meta" id="quoteMeta"></span>
+          </div>
+          <div class="readrow" style="margin-top:0.5rem">
+            <svg class="gauge" id="gauge" viewBox="0 0 200 112" role="img" aria-label="Combined lean"></svg>
+            <ul class="bars" id="compBars" aria-label="15-minute component scores"></ul>
+          </div>
+          <p id="headline" style="margin:0.4rem 0 0"></p>
+          <table class="frames" aria-label="Timeframes">
+            <thead><tr><th>Frame</th><th style="text-align:right">Lean</th><th style="text-align:right">%B</th><th style="text-align:right">Bands</th><th style="text-align:right">MAs</th><th style="text-align:right">Candle</th></tr></thead>
+            <tbody id="frames"></tbody>
+          </table>
+          <div class="entry" id="entryBox">
+            <div class="label">Your entry · 15m band exit while widening, agreeing candle, hour and day not against</div>
+            <ul class="checks" id="entryChecks"></ul>
+          </div>
+        </section>
+
+        <section class="panel cand none" id="cand" aria-labelledby="candTitle">
+          <h2 id="candTitle">Candidate <small id="candBasis"></small></h2>
+          <div class="candtop">
+            <div><div class="side" id="side">NONE</div><div class="soft" style="font-size:0.78rem" id="candConf"></div></div>
+            <dl class="facts" id="candFacts"></dl>
+          </div>
+          <p class="expr" id="candExpr" hidden></p>
+          <ul class="checks" id="candWhy" style="margin-top:0.5rem"></ul>
+          <div class="inline">
+            <label for="acctInput">Account size</label>
+            <input id="acctInput" type="text" inputmode="decimal" placeholder="e.g. 5000">
+            <label><input id="chainToggle" type="checkbox"> Read the Cboe chain for a strike</label>
+          </div>
+          <p class="foot" style="margin:0.5rem 0 0">Side comes from your entry when present, else the combined lean at medium or high confidence. Strike is at the money on the Academy expiration, a desk default, not an Academy rule. Interpretation, not a signal and not an order.</p>
+        </section>
+      </div>
+
+      <div class="col">
+        <section class="panel" aria-labelledby="chartTitle">
+          <h2 id="chartTitle">15-minute <small id="chartMeta"></small></h2>
+          <div id="chart" role="img" aria-label="15-minute candles with Bollinger Bands and the 20 and 40 averages"></div>
+          <div class="legend">Candles with Bollinger 20,2 (slate, amber mid) and the 20 (blue) and 40 (sand) averages. Arrows mark closes outside the bands while they widen. Eastern time. TC2000 stays the chart of record.</div>
+        </section>
+
+        <section class="panel" aria-labelledby="anaTitle">
+          <h2 id="anaTitle">Live analysis <small>changes between refreshes</small></h2>
+          <ul class="narr" id="narr"></ul>
+          <ol class="log" id="log" aria-live="polite"></ol>
+        </section>
+      </div>
+    </div>
+
+    <section class="panel" aria-labelledby="wireTitle">
+      <h2 id="wireTitle">Noticia mata estrategia <small id="wireMeta"></small></h2>
+      <div class="risk" id="risk"></div>
+      <ul class="wire" id="wire"></ul>
+    </section>
+
+    <p class="foot" id="notes"></p>
+    <p class="err" id="runErr" hidden></p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
+<script type="module">
+const SYMBOLS = ["SPY", "QQQ", "TSLA", "SPCX", "NVDA", "META"];
+const BASE = "http://127.0.0.1:43123";
+const WINDOW_OPTIONS = { titleBarStyle: "hiddenInset", dragHeight: 44, width: 1320, height: 900, minWidth: 820, minHeight: 600, backgroundColor: "#141210" };
+const $ = (id) => document.getElementById(id);
+
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem("cdl." + key); return v === null ? fallback : v; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem("cdl." + key, value); } catch { /* storage unavailable */ } },
+};
+
+const state = {
+  symbol: SYMBOLS.includes(store.get("symbol", "SPY")) ? store.get("symbol", "SPY") : "SPY",
+  account: store.get("account", ""),
+  chain: store.get("chain", "0") === "1",
+  path: store.get("path", "~/projects/context-desk"),
+  paused: false,
+  snap: null,
+  server: null,
+  timer: null,
+  busy: false,
+  lastTrigger: {},
+  lastRisk: null,
+  notifyOk: false,
+  trayOk: false,
+  lastWindow: null,
+  lastTradeKey: null,
+  clock: null,
+};
+
+$("pathInput").value = state.path;
+$("acctInput").value = state.account;
+$("chainToggle").checked = state.chain;
+
+function el(tag, attrs = {}, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") node.className = v;
+    else if (k === "text") node.textContent = v;
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid !== null && kid !== undefined) node.append(kid);
+  return node;
+}
+function setStatus(text) { $("status").textContent = text; }
+function fmt(n, d = 2) { return typeof n === "number" && Number.isFinite(n) ? n.toFixed(d) : "—"; }
+function leanWord(b) { return b === "bullish" ? "up" : b === "bearish" ? "down" : "flat"; }
+function leanClass(b) { return b === "bullish" || b === "up" ? "up" : b === "bearish" || b === "down" ? "down" : "soft"; }
+
+function drawIcon() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = "#141210"; g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = "#5c6f74"; g.lineWidth = 7;
+  const band = (off) => { g.beginPath(); for (let x = 24; x <= 232; x += 4) { const y = 128 + off + Math.sin((x - 24) / 34) * 22; x === 24 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); };
+  band(-54); band(54);
+  g.strokeStyle = "#e6c27a"; g.lineWidth = 5; band(0);
+  const candle = (x, o, cl, hi, lo, col) => { g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 5; g.beginPath(); g.moveTo(x, hi); g.lineTo(x, lo); g.stroke(); g.fillRect(x - 13, Math.min(o, cl), 26, Math.abs(cl - o)); };
+  candle(92, 150, 112, 96, 166, "#e7b2ab");
+  candle(140, 128, 92, 78, 140, "#9fd0da");
+  candle(188, 98, 46, 30, 108, "#9fd0da");
+  return c.toDataURL("image/png");
+}
+
+function sparkline(values, up) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 80 22");
+  svg.setAttribute("aria-hidden", "true");
+  if (values.length > 1) {
+    const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+    const line = document.createElementNS(ns, "polyline");
+    line.setAttribute("points", values.map((v, i) => `${(i / (values.length - 1)) * 80},${20 - ((v - min) / span) * 18}`).join(" "));
+    line.setAttribute("fill", "none");
+    line.setAttribute("stroke", up === null ? "#b9b0a5" : up ? "#9fd0da" : "#e7b2ab");
+    line.setAttribute("stroke-width", "1.5");
+    svg.append(line);
+  }
+  return svg;
+}
+
+function renderGauge(score, bias, confidence) {
+  const svg = $("gauge");
+  const ns = "http://www.w3.org/2000/svg";
+  svg.replaceChildren();
+  const cx = 100, cy = 98, R = 88;
+  const arc = (a0, a1, color) => {
+    const r0 = ((a0 - 90) * Math.PI) / 180, r1 = ((a1 - 90) * Math.PI) / 180;
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", `M ${cx + R * Math.cos(r0)} ${cy + R * Math.sin(r0)} A ${R} ${R} 0 0 1 ${cx + R * Math.cos(r1)} ${cy + R * Math.sin(r1)}`);
+    p.setAttribute("stroke", color); p.setAttribute("stroke-width", "10"); p.setAttribute("fill", "none");
+    svg.append(p);
+  };
+  arc(-90, -15, "#e7b2ab"); arc(-15, 15, "#3d3832"); arc(15, 90, "#9fd0da");
+  const s = Math.max(-100, Math.min(100, score));
+  const rad = (((s / 100) * 90 - 90) * Math.PI) / 180;
+  const color = bias === "bullish" ? "#9fd0da" : bias === "bearish" ? "#e7b2ab" : "#b9b0a5";
+  const needle = document.createElementNS(ns, "line");
+  needle.setAttribute("x1", cx); needle.setAttribute("y1", cy);
+  needle.setAttribute("x2", cx + 74 * Math.cos(rad)); needle.setAttribute("y2", cy + 74 * Math.sin(rad));
+  needle.setAttribute("stroke", color); needle.setAttribute("stroke-width", "3"); needle.setAttribute("stroke-linecap", "round");
+  const hub = document.createElementNS(ns, "circle");
+  hub.setAttribute("cx", cx); hub.setAttribute("cy", cy); hub.setAttribute("r", "5"); hub.setAttribute("fill", color);
+  const text = (x, y, str, size, fill, anchor = "middle", weight = "400") => {
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", x); t.setAttribute("y", y); t.setAttribute("text-anchor", anchor);
+    t.setAttribute("font-family", "IBM Plex Mono, Menlo, monospace"); t.setAttribute("font-size", size);
+    t.setAttribute("fill", fill); t.setAttribute("font-weight", weight);
+    t.textContent = str; svg.append(t);
+  };
+  svg.append(needle, hub);
+  text(cx, 70, s > 0 ? `+${s}` : String(s), 26, color, "middle", "700");
+  text(cx, 86, `${confidence} confidence`, 9, "#b9b0a5");
+  text(10, 110, "−100", 9, "#b9b0a5", "start");
+  text(190, 110, "+100", 9, "#b9b0a5", "end");
+  svg.setAttribute("aria-label", `Combined lean ${s}, ${bias}, ${confidence} confidence`);
+}
+
+/* ---------- chart ---------- */
+let chart = null, series = null, framed = null;
+function ensureChart() {
+  if (chart || !window.LightweightCharts) return;
+  const LW = window.LightweightCharts;
+  const et = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false });
+  const etFull = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+  chart = LW.createChart($("chart"), {
+    autoSize: true,
+    layout: { background: { type: LW.ColorType.Solid, color: "#1e1b18" }, textColor: "#f4efe6", fontFamily: "IBM Plex Mono, Menlo, monospace", fontSize: 11, attributionLogo: false },
+    grid: { vertLines: { color: "#262220" }, horzLines: { color: "#262220" } },
+    rightPriceScale: { borderColor: "#3d3832" },
+    timeScale: { borderColor: "#3d3832", timeVisible: true, secondsVisible: false, rightOffset: 3, tickMarkFormatter: (t) => et.format(new Date(t * 1000)) },
+    localization: { timeFormatter: (t) => etFull.format(new Date(t * 1000)) + " ET" },
+    crosshair: { vertLine: { color: "#3d3832", labelBackgroundColor: "#3d3832" }, horzLine: { color: "#3d3832", labelBackgroundColor: "#3d3832" } },
+  });
+  const line = (color, width) => chart.addSeries(LW.LineSeries, { color, lineWidth: width, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+  series = {
+    upper: line("#5c6f74", 1), lower: line("#5c6f74", 1), mid: line("#e6c27a", 1),
+    ma40: line("#c4bbb0", 1), ma20: line("#9fd0da", 2),
+    candles: chart.addSeries(LW.CandlestickSeries, { upColor: "#9fd0da", downColor: "#e7b2ab", borderUpColor: "#9fd0da", borderDownColor: "#e7b2ab", wickUpColor: "#9fd0da", wickDownColor: "#e7b2ab" }),
+  };
+  series.markers = LW.createSeriesMarkers(series.candles, []);
+}
+function renderChart(snap) {
+  ensureChart();
+  if (!chart) { $("chartMeta").textContent = "chart library did not load"; return; }
+  const rows = snap.chart;
+  series.candles.setData(rows.map((r) => ({ time: r.time, open: r.open, high: r.high, low: r.low, close: r.close })));
+  for (const key of ["upper", "mid", "lower", "ma20", "ma40"]) series[key].setData(rows.filter((r) => r[key] !== null).map((r) => ({ time: r.time, value: r[key] })));
+  const markers = [];
+  rows.forEach((r, i) => {
+    if (r.upper === null || i < 2 || rows[i - 2].upper === null) return;
+    const bw = (r.upper - r.lower) / r.mid, prev = (rows[i - 2].upper - rows[i - 2].lower) / rows[i - 2].mid;
+    if (bw <= prev * 1.03) return;
+    if (r.close > r.upper) markers.push({ time: r.time, position: "belowBar", color: "#9fd0da", shape: "arrowUp" });
+    else if (r.close < r.lower) markers.push({ time: r.time, position: "aboveBar", color: "#e7b2ab", shape: "arrowDown" });
+  });
+  series.markers.setMarkers(markers);
+  if (framed !== snap.symbol && rows.length) { framed = snap.symbol; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, rows.length - 110), to: rows.length + 3 }); }
+  $("chartMeta").textContent = `bars ${snap.barsAge.label} · last bar carries the quote`;
+}
+
+/* ---------- render ---------- */
+function renderTrades(snap) {
+  const t = snap.trades;
+  const box = $("intrade");
+  if (!t || (t.open && t.open.length === 0 && !t.error)) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  if (t.open === null) {
+    box.replaceChildren(el("div", { class: "row" }, el("span", { class: "tag-in", text: "JOURNAL UNKNOWN" }), el("span", { text: t.error ?? "The journal could not be read." })));
+    return;
+  }
+  box.replaceChildren(...t.open.map((trade) => el("div", {},
+    el("div", { class: "row" },
+      el("span", { class: "tag-in", text: "IN A TRADE" }),
+      el("span", { class: "what", text: `${trade.ticker} ${trade.right.toUpperCase()} ×${trade.contracts}` }),
+      el("span", { class: "soft", text: `${trade.contract} · fill ${fmt(trade.fill)} at ${trade.enteredAt} ET${trade.sessionDate !== snap.sessionDate ? ` on ${trade.sessionDate}` : ""}` })),
+    el("div", { class: "row" },
+      el("span", { class: "lv limit" }, "LIMIT sell ", el("b", { text: fmt(trade.limitPrice) })),
+      ...trade.cuts.map((cut) => el("span", { class: "lv cut" }, `cut −${cut.pct}% `, el("b", { text: fmt(cut.price) })))),
+    el("div", { class: "why", text: `${trade.limitExpression}. Cut levels are your setting, not from the notes. A second name today is off-plan. Prices are what you logged; the desk has no live option quote.${trade.flags.length ? ` Flags: ${trade.flags.join(", ")}.` : ""}` }))),
+    el("div", { class: "row" }, el("button", { class: "btn", type: "button", id: "closeInJournal", text: "Close it in the journal" })));
+  $("closeInJournal").addEventListener("click", openJournal);
+}
+
+function renderWindow() {
+  const snap = state.snap;
+  if (!snap?.entryWindow) return;
+  const w = snap.entryWindow;
+  const now = Date.now();
+  const opens = Date.parse(w.opensAt), closes = Date.parse(w.closesAt);
+  let line, open = false;
+  if (now < opens) line = `opens in ${countdown((opens - now) / 1000)} · ${w.session} 09:30 ET`;
+  else if (now < closes) { line = `OPEN · ${countdown((closes - now) / 1000)} left`; open = true; }
+  else line = "passed for today";
+  const trades = snap.trades?.todayCount;
+  $("window").className = `window${open ? " open" : ""}`;
+  $("window").replaceChildren(
+    el("span", {}, "Entry window 09:30–09:45 ET · ", el("b", { text: line })),
+    el("span", { text: snap.entryWindow.dayLine }),
+    el("span", { text: trades === null || trades === undefined ? "trades today Unknown" : `${trades} of 1 trade logged today${snap.trades.todayFlags.length ? ` · flags: ${snap.trades.todayFlags.join(", ")}` : ""}` }));
+  if (open && state.lastWindow !== "open" && state.lastWindow !== null && state.notifyOk) {
+    desktop.notification.show({ body: "Entry window is open: 09:30–09:45 ET. One trade, spread under 10%, LIMIT at +10% plus $2. Check Fed and earnings first." }).catch(() => {});
+  }
+  state.lastWindow = open ? "open" : now < opens ? "before" : "after";
+}
+
+function countdown(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (d) return `${d}d ${h}h ${String(m).padStart(2, "0")}m`;
+  if (h) return `${h}h ${String(m).padStart(2, "0")}m`;
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function openJournal() { sh(`/usr/bin/open ${BASE}/journal`, 8000).catch((e) => showRunError(e.message)); }
+
+function render(snap) {
+  renderTrades(snap);
+  renderWindow();
+  $("symTitle").textContent = snap.symbol;
+  $("phaseLine").textContent = `${snap.sessionDate} · session ${snap.phase}`;
+  $("price").textContent = snap.quote ? fmt(snap.quote.price) : "—";
+  $("quoteMeta").replaceChildren(
+    el("span", { class: `dot ${snap.quote ? snap.quote.age.grade : "unknown"}` }),
+    snap.quote ? `${snap.quote.provider} · ${snap.quote.age.label}` : `quote Unknown · ${snap.quoteError ?? ""}`,
+  );
+
+  $("rail").replaceChildren(...snap.pulse.map((p) => {
+    const pct = p.sinceOpenPct ?? p.sincePrevClosePct;
+    const up = pct === null ? null : pct >= 0;
+    const cell = el("button", { class: `cell g-${p.age.grade}${p.symbol === state.symbol ? " sel" : ""}`, type: "button", title: `${p.provider ?? "No quote"} · ${p.age.label}` },
+      el("span", { class: "sym" }, el("span", { text: p.symbol }), el("span", { class: leanClass(p.lean15), text: p.lean15 === "up" ? "▲" : p.lean15 === "down" ? "▼" : p.lean15 === "flat" ? "■" : "" })),
+      el("span", { class: "px", text: p.price === null ? "—" : fmt(p.price) }),
+      sparkline(p.spark, up),
+      el("span", { class: `chg ${up === null ? "soft" : up ? "up" : "down"}`, text: pct === null ? "open Unknown" : `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% ${p.sinceOpenPct !== null ? "since open" : "vs prev close"}` }),
+      el("span", { class: "age soft", text: p.age.label }));
+    cell.addEventListener("click", () => select(p.symbol));
+    return cell;
+  }));
+
+  const r = snap.read;
+  renderGauge(r.combinedScore, r.bias, r.confidence);
+  $("compBars").replaceChildren(...r.components.map((c) => {
+    const fill = el("span", { class: `fill ${c.score >= 0 ? "u" : "d"}` });
+    fill.style[c.score >= 0 ? "left" : "right"] = "50%";
+    fill.style.width = `${Math.abs(c.score) / 2}%`;
+    const names = { bollinger: "Bollinger", movingAverages: "Averages", candle: "Candle", stochastic: "Stochastic", volume: "Volume" };
+    return el("li", {}, el("span", { text: `${names[c.name] ?? c.name} ${c.weight}%` }), el("span", { class: "track" }, fill), el("span", { class: "mono", text: `${c.score > 0 ? "+" : ""}${c.score}` }));
+  }));
+  $("headline").textContent = r.headline;
+  $("frames").replaceChildren(...r.frames.map((f) => el("tr", {},
+    el("th", { text: f.label }),
+    el("td", { class: leanClass(f.bias), text: `${leanWord(f.bias)} ${f.score}` }),
+    el("td", { text: f.pctB === null ? "—" : f.pctB.toFixed(2) }),
+    el("td", { class: f.volatility === "high" || f.volatility === "expanding" ? "warn" : "", text: f.volatility === "unknown" ? "—" : f.bandwidthPct === null ? f.volatility : `${f.volatility} ${Math.round(f.bandwidthPct * 100)}p` }),
+    el("td", { text: f.maStack === "unknown" ? "—" : f.maStack }),
+    el("td", { text: f.candle === "unknown" ? "—" : f.candle }))));
+  $("entryBox").classList.toggle("on", !!r.entry.trigger);
+  $("entryChecks").replaceChildren(
+    ...(r.entry.trigger ? [el("li", { class: "met warn", text: `Conditions present for a ${r.entry.trigger.toUpperCase()}. Confirm in TC2000.` })] : []),
+    ...r.entry.met.map((t) => el("li", { class: "met", text: t })),
+    ...r.entry.missing.map((t) => el("li", { class: "miss", text: t })));
+
+  const c = snap.candidate;
+  $("cand").className = `panel cand ${c.side ?? "none"}`;
+  $("side").textContent = c.side ? c.side.toUpperCase() : "NONE";
+  $("candBasis").textContent = c.basis === "entry" ? "from your 15-minute entry" : c.basis === "lean" ? "from the combined lean" : "no side on this read";
+  $("candConf").textContent = `confidence ${c.confidence}`;
+  const fact = (label, value, cls = "") => el("div", {}, el("dt", { text: label }), el("dd", { class: value === null ? "unknown" : cls, text: value === null ? "Unknown" : value }));
+  $("candFacts").replaceChildren(
+    fact("Strike", c.strike === null ? null : String(c.strike)),
+    fact("Expiration", c.expiry),
+    fact("Bid / ask", c.bid === null && c.ask === null ? null : `${fmt(c.bid)} / ${fmt(c.ask)}`),
+    fact("Spread", c.spreadPct === null ? null : `${c.spreadPct.toFixed(1)}% ${c.wide ? "wide" : "ok"}`, c.wide ? "down" : "up"),
+    fact("Premium / contract", c.premiumPerContract === null ? null : `$${c.premiumPerContract.toFixed(0)}`),
+    fact("LIMIT +10% + $2", c.targetPrice === null ? null : fmt(c.targetPrice)),
+    fact("Contracts at 10%", c.contractsFor10Pct === null ? (c.budget10Pct === null ? "set account size" : null) : `${c.contractsFor10Pct} of $${c.budget10Pct.toFixed(0)}`),
+    fact("Chain", snap.chain.loaded ? snap.chain.age?.label ?? "stamp Unknown" : snap.chain.error ? "Unknown" : "off", snap.chain.loaded ? "" : "soft"));
+  $("candExpr").hidden = !c.targetExpression;
+  $("candExpr").textContent = c.targetExpression ? `LIMIT: ${c.targetExpression}` : "";
+  $("candWhy").replaceChildren(
+    ...c.reasons.map((t) => el("li", { class: "met", text: t })),
+    ...c.cautions.map((t) => el("li", { class: "miss", text: t })),
+    ...(snap.chain.error ? [el("li", { class: "miss", text: `Cboe chain: ${snap.chain.error}` })] : []));
+
+  renderChart(snap);
+
+  $("narr").replaceChildren(...snap.narrative.map((t) => el("li", { text: t })));
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hour12: false });
+  $("log").replaceChildren(...(snap.events.length ? snap.events.map((e) => el("li", { class: `lean-${e.lean} k-${e.kind}` },
+    el("span", { class: "t", text: time.format(new Date(e.at)) }),
+    el("span", { class: "t", text: e.timeframe === "all" ? "D+H+15" : e.timeframe }),
+    el("span", { text: e.text }))) : [el("li", { class: "soft", text: "No change yet. Each refresh compares the new read with the last one." })]));
+
+  const risk = snap.risk;
+  const riskHead = { news_first: "News first. A scheduled event outranks the bands today.", watch: "Watch. Something is near or fresh.", unknown: "Unknown. A calendar did not load.", quiet: "Quiet on the calendar. Quiet is not confirmed safe." }[risk.level];
+  $("risk").className = `risk ${risk.level}`;
+  $("risk").replaceChildren(el("p", {}, el("strong", { text: riskHead })), ...risk.lines.map((t) => el("div", { class: "soft", text: t })));
+  $("wireMeta").textContent = `${snap.wire.items.length} titles${snap.wire.brokenFeeds ? ` · ${snap.wire.brokenFeeds} feed(s) Unknown` : ""}`;
+  const rel = (iso) => { if (!iso) return "time Unknown"; const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`; };
+  $("wire").replaceChildren(...snap.wire.items.map((w) => {
+    const link = /^https:\/\//.test(w.url) ? el("a", { href: w.url, target: "_blank", rel: "noopener" }, el("span", { class: `tone ${w.tone}`, title: "keyword tone of the title" }), w.title) : el("span", {}, w.title);
+    return el("li", { class: w.symbols.includes(snap.symbol) ? "named" : "" }, link,
+      el("div", { class: "m" }, el("span", { class: "tag", text: w.publisher }), ...w.symbols.map((s) => el("span", { class: `tag${s === snap.symbol ? " sel" : ""}`, text: s })), w.macroCue ? el("span", { class: "tag", text: w.macroCue }) : null, rel(w.publishedAt)));
+  }));
+  $("notes").textContent = snap.notes.join(" ");
+}
+
+/* ---------- desktop wiring ---------- */
+let desktop = null;
+
+async function sh(command, timeout = 60000) {
+  return desktop.childProcess.exec(command, { timeout });
+}
+async function deskUp() {
+  try {
+    const r = await sh(`/usr/bin/curl -s -o /dev/null -w '%{http_code}' --max-time 3 ${BASE}/api/x`, 8000);
+    return r.stdout.trim() === "200";
+  } catch { return false; }
+}
+async function startDesk() {
+  setStatus("Starting the desk server…");
+  const proc = desktop.childProcess.spawn("/bin/zsh", ["-lc", "exec npm run dev"], { cwd: state.path });
+  state.server = proc;
+  let log = "";
+  proc.stdout.on("data", (chunk) => { log = (log + chunk).slice(-3000); });
+  proc.stderr.on("data", (chunk) => { log = (log + chunk).slice(-3000); });
+  proc.on("error", (error) => { showGateError(`Could not start npm run dev in ${state.path}: ${error.message}`); });
+  proc.on("exit", (code) => { state.server = null; if (code) showRunError(`The desk server stopped (exit ${code}).\n${log.slice(-800)}`); });
+  for (let i = 0; i < 60; i += 1) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if (await deskUp()) return true;
+  }
+  showGateError(`The desk did not answer on ${BASE} within a minute.\n${log.slice(-800)}`);
+  return false;
+}
+
+function showGateError(text) { $("gateErr").hidden = false; $("gateErr").textContent = text; setStatus("Not connected"); }
+function showRunError(text) { $("runErr").hidden = !text; $("runErr").textContent = text ?? ""; }
+
+async function connect(granted = false) {
+  $("gateErr").hidden = true;
+  state.path = $("pathInput").value.trim() || "~/projects/context-desk";
+  store.set("path", state.path);
+  if (!granted) try {
+    const perms = await desktop.permissions.request(["full-access", "notifications", "menu-bar"]);
+    state.notifyOk = perms.notifications === "granted";
+    state.trayOk = perms["menu-bar"] === "granted";
+    if (perms["full-access"] !== "granted") {
+      showGateError("Full access was not granted, so the app cannot read the desk. Open the app’s Permissions from its menu to change that.");
+      return;
+    }
+  } catch (error) { showGateError(error.message); return; }
+  setStatus("Looking for the desk…");
+  if (!(await deskUp()) && !(await startDesk())) return;
+  $("gate").hidden = true;
+  $("app").hidden = false;
+  $("pauseBtn").hidden = false;
+  $("openDeskBtn").hidden = false;
+  $("journalBtn").hidden = false;
+  clearInterval(state.clock);
+  state.clock = setInterval(renderWindow, 1000);
+  await tick();
+}
+
+function intervalFor(phase) { return phase === "regular" ? 10000 : phase === "pre" || phase === "after" ? 30000 : 120000; }
+
+async function tick() {
+  clearTimeout(state.timer);
+  if (state.paused) return;
+  if (!state.busy) {
+    state.busy = true;
+    try {
+      const acct = Number(String(state.account).replace(/[$,\s]/g, ""));
+      const q = `symbol=${state.symbol}${state.chain ? "&chain=1" : ""}${Number.isFinite(acct) && acct > 0 ? `&account=${Math.floor(acct)}` : ""}`;
+      const r = await sh(`/usr/bin/curl -s --max-time 60 '${BASE}/api/desk?${q}'`, 70000);
+      if (r.truncated) throw new Error("The snapshot was cut off.");
+      if (!r.stdout.trim()) {
+        if (await deskUp()) throw new Error("Empty answer from the desk.");
+        if (!state.server) {
+          setStatus("The desk stopped. Restarting it…");
+          if (await startDesk()) { state.busy = false; return tick(); }
+        }
+        throw new Error(`The desk is not answering on ${BASE}.`);
+      }
+      const snap = JSON.parse(r.stdout);
+      if (snap.error) throw new Error(snap.error);
+      state.snap = snap;
+      render(snap);
+      showRunError(null);
+      await afterRender(snap);
+      setStatus(`Live · session ${snap.phase} · every ${intervalFor(snap.phase) / 1000}s · read ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`);
+    } catch (error) {
+      showRunError(error.message);
+      setStatus("Retrying…");
+    } finally {
+      state.busy = false;
+    }
+  }
+  state.timer = setTimeout(tick, intervalFor(state.snap?.phase ?? "closed"));
+}
+
+async function afterRender(snap) {
+  const trigger = snap.read.entry.trigger;
+  const prev = state.lastTrigger[snap.symbol];
+  if (prev === null && trigger && state.notifyOk) {
+    desktop.notification.show({ body: `${snap.symbol}: your 15-minute entry conditions are present for a ${trigger.toUpperCase()}. Confirm in TC2000 and check Fed and earnings first. Not an order.` }).catch(() => {});
+  }
+  state.lastTrigger[snap.symbol] = trigger;
+  if (state.lastRisk !== null && state.lastRisk !== "news_first" && snap.risk.level === "news_first" && state.notifyOk) {
+    desktop.notification.show({ body: `News first: ${snap.risk.lines[0] ?? "a scheduled event outranks the bands."}` }).catch(() => {});
+  }
+  state.lastRisk = snap.risk.level;
+  const arrow = snap.read.bias === "bullish" ? "▲" : snap.read.bias === "bearish" ? "▼" : "■";
+  const openTrades = snap.trades?.open ?? [];
+  const inTrade = openTrades[0] ?? null;
+  const tradeKey = openTrades.map((t) => t.id).join(",");
+  if (state.lastTradeKey !== null && tradeKey && tradeKey !== state.lastTradeKey && state.notifyOk) {
+    desktop.notification.show({ body: `In a trade: ${inTrade.ticker} ${inTrade.right.toUpperCase()} fill ${fmt(inTrade.fill)}. LIMIT sell ${fmt(inTrade.limitPrice)}, cuts ${inTrade.cuts.map((c) => fmt(c.price)).join(" / ")}. A second name today is off-plan.` }).catch(() => {});
+  }
+  state.lastTradeKey = tradeKey;
+  desktop.app.dock.setBadge(inTrade ? "IN" : trigger ? trigger.toUpperCase() : `${arrow}${snap.read.combinedScore}`).catch(() => {});
+  if (state.trayOk) {
+    const title = inTrade
+      ? `IN ${inTrade.ticker} ${inTrade.right === "call" ? "C" : "P"} LMT ${fmt(inTrade.limitPrice)}`
+      : `${snap.symbol} ${snap.quote ? fmt(snap.quote.price) : "—"} ${arrow}${trigger ? " " + trigger.toUpperCase() : ""}`;
+    desktop.tray.set({
+      title: title.slice(0, 30),
+      toolTip: `${snap.quote ? snap.quote.age.label : "quote Unknown"} · lean ${snap.read.combinedScore}`.slice(0, 100),
+      menu: [
+        ...openTrades.flatMap((t) => [
+          { label: `In a trade: ${t.ticker} ${t.right.toUpperCase()} ×${t.contracts} · fill ${fmt(t.fill)}`, enabled: false },
+          { label: `LIMIT sell ${fmt(t.limitPrice)} · cuts ${t.cuts.map((c) => `${fmt(c.price)} (−${c.pct}%)`).join(" / ")}`, enabled: false },
+          { label: "Close it in the journal…", click: () => openJournal() },
+          { type: "separator" },
+        ]),
+        ...snap.pulse.map((p) => ({ label: `${p.symbol}  ${p.price === null ? "—" : fmt(p.price)}  ${p.lean15 === "up" ? "▲" : p.lean15 === "down" ? "▼" : ""}`, type: "radio", checked: p.symbol === state.symbol, click: () => { select(p.symbol); desktop.window.show().catch(() => {}); } })),
+        { type: "separator" },
+        { label: "Show window", click: () => desktop.window.show().catch(() => {}) },
+        { label: state.paused ? "Resume" : "Pause", click: () => togglePause() },
+      ],
+    }).catch(() => {});
+  }
+}
+
+function select(symbol) {
+  if (!SYMBOLS.includes(symbol)) return;
+  state.symbol = symbol;
+  store.set("symbol", symbol);
+  for (const cell of document.querySelectorAll(".cell")) cell.classList.toggle("sel", cell.querySelector(".sym span")?.textContent === symbol);
+  $("symTitle").textContent = symbol;
+  setStatus(`Loading ${symbol}…`);
+  tick();
+}
+function togglePause() {
+  state.paused = !state.paused;
+  $("pauseBtn").textContent = state.paused ? "Resume" : "Pause";
+  $("pauseBtn").classList.toggle("on", state.paused);
+  if (state.paused) { clearTimeout(state.timer); setStatus("Paused"); } else tick();
+}
+
+$("pauseBtn").addEventListener("click", togglePause);
+$("openDeskBtn").addEventListener("click", () => sh(`/usr/bin/open ${BASE}`, 8000).catch((e) => showRunError(e.message)));
+$("journalBtn").addEventListener("click", openJournal);
+$("acctInput").addEventListener("change", (e) => { state.account = e.target.value; store.set("account", state.account); tick(); });
+$("chainToggle").addEventListener("change", (e) => { state.chain = e.target.checked; store.set("chain", state.chain ? "1" : "0"); tick(); });
+$("gateBtn").addEventListener("click", () => { if (desktop?.childProcess) connect(false); });
+window.addEventListener("beforeunload", () => { try { state.server?.kill("SIGTERM"); } catch { /* already gone */ } });
+
+(async () => {
+  desktop = window.claude?.use ? await window.claude.use("desktop").catch(() => null) : null;
+  if (!desktop?.childProcess) {
+    const installState = await desktop?.install?.state().catch(() => "unavailable");
+    $("gateBtn").hidden = false;
+    if (installState === "available") {
+      $("gateBtn").textContent = "Install as app";
+      $("gateMsg").textContent = "Installs it with its own window, icon, and menu bar item.";
+      $("gateBtn").onclick = () => desktop.install.request().then((r) => { $("gateMsg").textContent = r === "installed" ? "Installed. Open Context Desk Live from your Applications or Dock." : `Install ${r}.`; }).catch((e) => { $("gateMsg").textContent = e.message; });
+    } else if (installState === "installed") {
+      $("gateBtn").hidden = true;
+      $("gateMsg").textContent = "Installed on this Mac. Open Context Desk Live from your Applications or Dock.";
+    } else {
+      $("gateBtn").hidden = true;
+      $("gateMsg").textContent = "This page works only in its desktop app, which can be installed from the Claude desktop app.";
+    }
+    setStatus("Preview");
+    return;
+  }
+  desktop.app.dock.setIcon(drawIcon()).catch(() => {});
+  desktop.window.setOptions(WINDOW_OPTIONS).catch(() => {});
+  desktop.Menu.setApplicationMenu([{ role: "editMenu" }, { label: "Desk", submenu: SYMBOLS.map((s, i) => ({ label: s, accelerator: `CmdOrCtrl+${i + 1}`, click: () => select(s) })).concat([{ type: "separator" }, { label: "Refresh now", accelerator: "CmdOrCtrl+R", click: () => tick() }, { label: "Pause or resume", accelerator: "CmdOrCtrl+P", click: () => togglePause() }]) }]).catch(() => {});
+  const perms = await desktop.permissions.state().catch(() => null);
+  if (perms && perms["full-access"] === "granted") {
+    state.notifyOk = perms.notifications === "granted";
+    state.trayOk = perms["menu-bar"] === "granted";
+    $("gateBtn").hidden = true;
+    connect(true);
+  } else {
+    $("gateBtn").hidden = false;
+    $("gateMsg").textContent = "Grants full access, notifications, and the menu bar item, then connects.";
+    setStatus("Ready to connect");
+  }
+})();
+</script>

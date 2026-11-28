@@ -33,7 +33,9 @@ describe("option math", () => {
     expect(math.fullPremiumExposure).toBeCloseTo(260);
     expect(math.stopRisk).toBeNull();
     expect(math.fee).toBeNull();
-    expect(math.targetContractPrice).toBeCloseTo(1.43);
+    // 2 × $130 = $260 × 1.10 = $286 + $2 = $288 ÷ 200 = 1.44
+    expect(math.targetContractPrice).toBe(1.44);
+    expect(math.targetExpression).toContain("course $2 commission buffer");
     expect(math.targetExpression).toMatch(/not a quote/);
     expect(math.unknowns).toContain("Fees unknown");
     expect(math.unknowns).toContain("Tick size unknown");

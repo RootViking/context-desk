@@ -1,4 +1,5 @@
 import { formatDollars, formatPercent, formatPrice, showEntered } from "@/domain/format";
+import { limitSellTarget, PLAN10_RULES } from "@/domain/plan-rules";
 import { easternLocalToIso, isSessionDate, zonedErrorMessage } from "@/domain/time";
 
 export type SpreadFormula = "mid" | "ask" | "bid";
@@ -233,17 +234,6 @@ export function evaluateOption(capture: OptionCapture, formula: SpreadFormula, s
   const target = parseTarget(capture.targetReturnPct);
   if (!target.ok) errors.push(target.message);
   const targetPct = target.ok ? target.value : null;
-  let targetContractPrice: number | null = null;
-  let targetExpression = "Not calculated.";
-  if (target.ok && targetPct === null) {
-    unknowns.push("Contract-return plan percent unknown — target price not calculated");
-  } else if (targetPct !== null && debitValue === null) {
-    unknowns.push("Target contract price not calculated because the debit is unknown");
-  } else if (targetPct !== null && debitValue !== null) {
-    targetContractPrice = debitValue * (1 + targetPct / 100);
-    targetExpression = `${capture.debit.trim()} × (1 + ${capture.targetReturnPct.trim()} / 100) = ${formatPrice(targetContractPrice)} (calculated plan, not a quote)`;
-  }
-
   let fee: number | null = null;
   if (!capture.feeEntryOpen) {
     unknowns.push("Fees unknown");
@@ -254,6 +244,27 @@ export function evaluateOption(capture: OptionCapture, formula: SpreadFormula, s
     else fee = parsedFee.value;
   }
   unknowns.push("Tick size unknown");
+
+  let targetContractPrice: number | null = null;
+  let targetExpression = "Not calculated.";
+  if (target.ok && targetPct === null) {
+    unknowns.push("Contract-return plan percent unknown — target price not calculated");
+  } else if (targetPct !== null && debitValue === null) {
+    unknowns.push("Target contract price not calculated because the debit is unknown");
+  } else if (targetPct !== null && debitValue !== null && debitValue > 0) {
+    // Plan 10% LIMIT: (cost × (1 + pct) + commission) ÷ shares (Planes de Inversion.md; Pre-Trade Checklist.html).
+    // The commission is the typed fee when there is one, else the course's $2 buffer.
+    const commission = fee ?? PLAN10_RULES.commissionDollars;
+    const commissionLabel = fee === null ? "course $2 commission buffer" : "typed fee as commission";
+    const count = contractCount ?? 1;
+    const multiplierUsed = multiplierValue ?? PLAN10_RULES.contractMultiplier;
+    const plan = limitSellTarget({ debit: debitValue, contracts: count, multiplier: multiplierUsed, targetPct, commission });
+    targetContractPrice = plan.limitPrice;
+    const assumed = [contractCount === null ? "1 contract assumed" : null, multiplierValue === null ? "multiplier 100 assumed" : null].filter(Boolean);
+    targetExpression = `${plan.expression} (${[commissionLabel, ...assumed].join(", ")}; calculated plan, not a quote)`;
+  } else if (targetPct !== null && debitValue === 0) {
+    unknowns.push("Target contract price not calculated because the debit is zero");
+  }
 
   const stop = parsePlain(capture.estimatedStopRisk, "Estimated stop risk");
   if (!stop.ok) errors.push(stop.message);
