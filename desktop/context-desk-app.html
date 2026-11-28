@@ -580,7 +580,14 @@ async function tick() {
       const q = `symbol=${state.symbol}${state.chain ? "&chain=1" : ""}${Number.isFinite(acct) && acct > 0 ? `&account=${Math.floor(acct)}` : ""}`;
       const r = await sh(`/usr/bin/curl -s --max-time 60 '${BASE}/api/desk?${q}'`, 70000);
       if (r.truncated) throw new Error("The snapshot was cut off.");
-      if (!r.stdout.trim()) throw new Error(await deskUp() ? "Empty answer from the desk." : `The desk is not answering on ${BASE}.`);
+      if (!r.stdout.trim()) {
+        if (await deskUp()) throw new Error("Empty answer from the desk.");
+        if (!state.server) {
+          setStatus("The desk stopped. Restarting it…");
+          if (await startDesk()) { state.busy = false; return tick(); }
+        }
+        throw new Error(`The desk is not answering on ${BASE}.`);
+      }
       const snap = JSON.parse(r.stdout);
       if (snap.error) throw new Error(snap.error);
       state.snap = snap;
