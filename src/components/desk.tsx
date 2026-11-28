@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   addChecklistEvidence,
   addEarnings,
@@ -609,6 +610,7 @@ function Mast({
               {help ? <Drawer label="Help" title="How the marks work">{help}</Drawer> : null}
               {sources ? <Drawer label="Sources" title="Sources, calendar, and company notes" wide>{sources}</Drawer> : null}
               {contract ? <Drawer label="Contract" title="Exact contract, after the look" wide>{contract}</Drawer> : null}
+              <Button asChild variant="outline"><Link href="/journal">Journal</Link></Button>
             </div>
           ) : null}
         </div>
