@@ -10,6 +10,9 @@ import { loadChain } from "@/server/chain-client";
 import { loadFed } from "@/server/fed-client";
 import { loadQuote } from "@/server/quote-client";
 import { loadWire } from "@/server/wire-client";
+import { JournalStore } from "@/server/journal-store";
+
+const journalStore = new JournalStore();
 
 /** Last read and the change log per symbol, kept in this server process only. */
 const memory = new Map<string, { read: DirectionRead | null; events: AnalysisEvent[] }>();
@@ -32,13 +35,14 @@ export async function loadDeskSnapshot(
 ): Promise<DeskSnapshot> {
   const now = options.now ?? new Date();
   const tfs: Timeframe[] = ["15m", "1h", "1d"];
-  const [bars, quote, pulse, wire, fed, chain] = await Promise.all([
+  const [bars, quote, pulse, wire, fed, chain, journal] = await Promise.all([
     Promise.all(tfs.map((tf) => loadBars(fetchImpl, symbol, tf))),
     loadQuote(fetchImpl, symbol),
     Promise.all(PULSE_SYMBOLS.filter((s) => s !== symbol).map((s) => loadQuote(fetchImpl, s))),
     loadWire(fetchImpl),
     loadFed(fetchImpl),
     options.withChain ? loadChain(fetchImpl, symbol) : Promise.resolve(null),
+    journalStore.read(),
   ]);
   const candles = { "15m": [], "1h": [], "1d": [] } as Record<Timeframe, (typeof bars)[number]["candles"]>;
   bars.forEach((load, i) => {
@@ -65,6 +69,7 @@ export async function loadDeskSnapshot(
     wire: { retrievedAt: wire.retrievedAt, items: wire.items, brokenFeeds: wire.feeds.filter((f) => f.state === "error").length },
     events: slot.events,
     accountSize: options.accountSize,
+    journal: journal.ok ? { entries: journal.value.entries, error: null } : { entries: null, error: journal.error },
   });
   if (read.reads["15m"].bars > 0) {
     const fresh = diffReads(slot.read, read, symbol, now.toISOString());

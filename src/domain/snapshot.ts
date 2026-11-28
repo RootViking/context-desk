@@ -13,6 +13,57 @@ import { applyQuoteToCandles, PROVIDER_LABEL, stampAge, type Quote, type StampAg
 import { marketPhase, type MarketPhase } from "@/domain/session-clock";
 import { sessionDateET } from "@/domain/time";
 import { eventRisk, filterWire, type EventRisk, type WireItem } from "@/domain/wire";
+import { entryFlags, entryPlan, isOpen, type JournalEntry } from "@/domain/journal";
+import { entryWindow, type EntryWindowState } from "@/domain/ticket";
+import { describeSessionDay, sessionDay } from "@/domain/market-calendar";
+
+export type SnapshotTrade = {
+  id: string;
+  ticker: string;
+  right: "call" | "put";
+  contract: string;
+  contracts: number;
+  fill: number;
+  enteredAt: string;
+  sessionDate: string;
+  limitPrice: number;
+  limitExpression: string;
+  cuts: { pct: number; price: number }[];
+  flags: string[];
+};
+
+export type SnapshotTrades = {
+  /** Null when the journal could not be read; the error says why. */
+  open: SnapshotTrade[] | null;
+  todayCount: number | null;
+  todayFlags: string[];
+  error: string | null;
+};
+
+/** Open journal entries with their LIMIT and cut prices, and today's count, for the in-trade view. */
+export function tradeSummary(entries: JournalEntry[] | null, error: string | null, sessionDate: string): SnapshotTrades {
+  if (!entries) return { open: null, todayCount: null, todayFlags: [], error: error ?? "Journal not read." };
+  const today = entries.filter((entry) => entry.input.sessionDate === sessionDate);
+  const open = entries.filter(isOpen).map((entry) => {
+    const plan = entryPlan(entry.input);
+    return {
+      id: entry.id,
+      ticker: entry.input.ticker,
+      right: entry.input.right,
+      contract: entry.input.contract,
+      contracts: entry.input.contracts,
+      fill: entry.input.actualEntryPrice,
+      enteredAt: entry.input.actualEntryTime,
+      sessionDate: entry.input.sessionDate,
+      limitPrice: plan.limitPrice,
+      limitExpression: plan.limitExpression,
+      cuts: plan.cuts,
+      flags: entryFlags(entry, entries).map((flag) => flag.label),
+    };
+  });
+  const todayFlags = [...new Set(today.flatMap((entry) => entryFlags(entry, entries).map((flag) => flag.label)))];
+  return { open, todayCount: today.length, todayFlags, error: null };
+}
 
 /**
  * One compact JSON answer for a thin client, such as the installable desktop app.
@@ -44,6 +95,8 @@ export type DeskSnapshot = {
   risk: EventRisk;
   wire: { retrievedAt: string | null; items: Pick<WireItem, "id" | "title" | "url" | "publisher" | "publishedAt" | "symbols" | "macroCue" | "tone">[]; brokenFeeds: number };
   pulse: (PulseRow & { provider: string | null; age: StampAge })[];
+  trades: SnapshotTrades;
+  entryWindow: { state: EntryWindowState; session: string; opensAt: string; closesAt: string; secondsToOpen: number; secondsLeft: number; dayLine: string };
   chart: { time: number; open: number; high: number; low: number; close: number; volume: number | null; upper: number | null; mid: number | null; lower: number | null; ma20: number | null; ma40: number | null }[];
   notes: string[];
 };
@@ -63,6 +116,7 @@ export type SnapshotInput = {
   wire: { retrievedAt: string; items: WireItem[]; brokenFeeds: number } | null;
   events: AnalysisEvent[];
   accountSize: number | null;
+  journal?: { entries: JournalEntry[] | null; error: string | null };
 };
 
 export function buildSnapshot(input: SnapshotInput): { snapshot: DeskSnapshot; read: DirectionRead } {
@@ -155,6 +209,11 @@ export function buildSnapshot(input: SnapshotInput): { snapshot: DeskSnapshot; r
     risk,
     wire: { retrievedAt: input.wire?.retrievedAt ?? null, items: wirePick, brokenFeeds: input.wire?.brokenFeeds ?? 0 },
     pulse,
+    trades: tradeSummary(input.journal?.entries ?? null, input.journal ? input.journal.error : "Journal not read.", sessionDate),
+    entryWindow: (() => {
+      const w = entryWindow(now);
+      return { state: w.state, session: w.session.date, opensAt: w.opensAt, closesAt: w.closesAt, secondsToOpen: w.secondsToOpen, secondsLeft: w.secondsLeft, dayLine: describeSessionDay(sessionDay(sessionDate)) };
+    })(),
     chart,
     notes: [
       "Earnings dates are kept in the desk’s browser workspace, so this snapshot reads them as Unknown.",

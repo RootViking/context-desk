@@ -25,6 +25,7 @@
   --serif: "Newsreader", Georgia, serif;
   --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
+[hidden] { display: none !important; }
 html, body { height: 100%; }
 body { background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 15px; }
 * { box-sizing: border-box; }
@@ -150,6 +151,19 @@ ul.wire { list-style: none; margin: 0; padding: 0; display: grid; grid-template-
 .tag { font-family: var(--mono); font-size: 0.68rem; border: 1px solid var(--rule); padding: 0 0.25rem; margin-right: 0.25rem; }
 .tag.sel { border-color: var(--amber); color: var(--amber); }
 
+.intrade { background: var(--amber-wash); border: 1px solid var(--amber); border-left-width: 5px; padding: 0.55rem 0.8rem; display: flex; flex-direction: column; gap: 0.45rem; }
+.intrade .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.1rem; }
+.intrade .tag-in { font-family: var(--mono); font-weight: 700; color: var(--amber); letter-spacing: 0.06em; }
+.intrade .what { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; }
+.intrade .lv { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.intrade .lv b { font-size: 1.15rem; }
+.intrade .lv.limit b { color: var(--signal); }
+.intrade .lv.cut b { color: var(--clay); }
+.intrade .why { font-size: 0.8rem; color: var(--ink-soft); }
+.window { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; align-items: baseline; font-family: var(--mono); font-size: 0.8rem; color: var(--ink-soft); }
+.window b { color: var(--ink); font-weight: 500; }
+.window.open b { color: var(--amber); }
+.expr { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft); margin: 0.35rem 0 0; overflow-wrap: anywhere; }
 .gate { max-width: 40rem; margin: 3rem auto; display: flex; flex-direction: column; gap: 0.8rem; }
 .gate h2 { font-family: var(--serif); font-size: 1.6rem; margin: 0; text-wrap: balance; }
 .gate p { margin: 0; line-height: 1.5; color: var(--ink-soft); }
@@ -174,6 +188,7 @@ ul.wire { list-style: none; margin: 0; padding: 0; display: grid; grid-template-
   <span class="status" id="status">Starting…</span>
   <span class="spacer"></span>
   <button class="btn" id="pauseBtn" type="button" hidden>Pause</button>
+  <button class="btn" id="journalBtn" type="button" hidden>Ticket &amp; journal</button>
   <button class="btn" id="openDeskBtn" type="button" hidden>Open full desk</button>
 </header>
 
@@ -198,6 +213,8 @@ ul.wire { list-style: none; margin: 0; padding: 0; display: grid; grid-template-
   </section>
 
   <div id="app" hidden>
+    <section class="intrade" id="intrade" role="status" aria-live="polite" hidden></section>
+    <div class="window" id="window" aria-live="off"></div>
     <nav class="rail" id="rail" aria-label="Main symbols"></nav>
 
     <div class="board">
@@ -229,6 +246,7 @@ ul.wire { list-style: none; margin: 0; padding: 0; display: grid; grid-template-
             <div><div class="side" id="side">NONE</div><div class="soft" style="font-size:0.78rem" id="candConf"></div></div>
             <dl class="facts" id="candFacts"></dl>
           </div>
+          <p class="expr" id="candExpr" hidden></p>
           <ul class="checks" id="candWhy" style="margin-top:0.5rem"></ul>
           <div class="inline">
             <label for="acctInput">Account size</label>
@@ -291,6 +309,9 @@ const state = {
   lastRisk: null,
   notifyOk: false,
   trayOk: false,
+  lastWindow: null,
+  lastTradeKey: null,
+  clock: null,
 };
 
 $("pathInput").value = state.path;
@@ -426,7 +447,63 @@ function renderChart(snap) {
 }
 
 /* ---------- render ---------- */
+function renderTrades(snap) {
+  const t = snap.trades;
+  const box = $("intrade");
+  if (!t || (t.open && t.open.length === 0 && !t.error)) { box.hidden = true; box.replaceChildren(); return; }
+  box.hidden = false;
+  if (t.open === null) {
+    box.replaceChildren(el("div", { class: "row" }, el("span", { class: "tag-in", text: "JOURNAL UNKNOWN" }), el("span", { text: t.error ?? "The journal could not be read." })));
+    return;
+  }
+  box.replaceChildren(...t.open.map((trade) => el("div", {},
+    el("div", { class: "row" },
+      el("span", { class: "tag-in", text: "IN A TRADE" }),
+      el("span", { class: "what", text: `${trade.ticker} ${trade.right.toUpperCase()} ×${trade.contracts}` }),
+      el("span", { class: "soft", text: `${trade.contract} · fill ${fmt(trade.fill)} at ${trade.enteredAt} ET${trade.sessionDate !== snap.sessionDate ? ` on ${trade.sessionDate}` : ""}` })),
+    el("div", { class: "row" },
+      el("span", { class: "lv limit" }, "LIMIT sell ", el("b", { text: fmt(trade.limitPrice) })),
+      ...trade.cuts.map((cut) => el("span", { class: "lv cut" }, `cut −${cut.pct}% `, el("b", { text: fmt(cut.price) })))),
+    el("div", { class: "why", text: `${trade.limitExpression}. Cut levels are your setting, not from the notes. A second name today is off-plan. Prices are what you logged; the desk has no live option quote.${trade.flags.length ? ` Flags: ${trade.flags.join(", ")}.` : ""}` }))),
+    el("div", { class: "row" }, el("button", { class: "btn", type: "button", id: "closeInJournal", text: "Close it in the journal" })));
+  $("closeInJournal").addEventListener("click", openJournal);
+}
+
+function renderWindow() {
+  const snap = state.snap;
+  if (!snap?.entryWindow) return;
+  const w = snap.entryWindow;
+  const now = Date.now();
+  const opens = Date.parse(w.opensAt), closes = Date.parse(w.closesAt);
+  let line, open = false;
+  if (now < opens) line = `opens in ${countdown((opens - now) / 1000)} · ${w.session} 09:30 ET`;
+  else if (now < closes) { line = `OPEN · ${countdown((closes - now) / 1000)} left`; open = true; }
+  else line = "passed for today";
+  const trades = snap.trades?.todayCount;
+  $("window").className = `window${open ? " open" : ""}`;
+  $("window").replaceChildren(
+    el("span", {}, "Entry window 09:30–09:45 ET · ", el("b", { text: line })),
+    el("span", { text: snap.entryWindow.dayLine }),
+    el("span", { text: trades === null || trades === undefined ? "trades today Unknown" : `${trades} of 1 trade logged today${snap.trades.todayFlags.length ? ` · flags: ${snap.trades.todayFlags.join(", ")}` : ""}` }));
+  if (open && state.lastWindow !== "open" && state.lastWindow !== null && state.notifyOk) {
+    desktop.notification.show({ body: "Entry window is open: 09:30–09:45 ET. One trade, spread under 10%, LIMIT at +10% plus $2. Check Fed and earnings first." }).catch(() => {});
+  }
+  state.lastWindow = open ? "open" : now < opens ? "before" : "after";
+}
+
+function countdown(seconds) {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  if (d) return `${d}d ${h}h ${String(m).padStart(2, "0")}m`;
+  if (h) return `${h}h ${String(m).padStart(2, "0")}m`;
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+function openJournal() { sh(`/usr/bin/open ${BASE}/journal`, 8000).catch((e) => showRunError(e.message)); }
+
 function render(snap) {
+  renderTrades(snap);
+  renderWindow();
   $("symTitle").textContent = snap.symbol;
   $("phaseLine").textContent = `${snap.sessionDate} · session ${snap.phase}`;
   $("price").textContent = snap.quote ? fmt(snap.quote.price) : "—";
@@ -486,6 +563,8 @@ function render(snap) {
     fact("LIMIT +10% + $2", c.targetPrice === null ? null : fmt(c.targetPrice)),
     fact("Contracts at 10%", c.contractsFor10Pct === null ? (c.budget10Pct === null ? "set account size" : null) : `${c.contractsFor10Pct} of $${c.budget10Pct.toFixed(0)}`),
     fact("Chain", snap.chain.loaded ? snap.chain.age?.label ?? "stamp Unknown" : snap.chain.error ? "Unknown" : "off", snap.chain.loaded ? "" : "soft"));
+  $("candExpr").hidden = !c.targetExpression;
+  $("candExpr").textContent = c.targetExpression ? `LIMIT: ${c.targetExpression}` : "";
   $("candWhy").replaceChildren(
     ...c.reasons.map((t) => el("li", { class: "met", text: t })),
     ...c.cautions.map((t) => el("li", { class: "miss", text: t })),
@@ -565,6 +644,9 @@ async function connect(granted = false) {
   $("app").hidden = false;
   $("pauseBtn").hidden = false;
   $("openDeskBtn").hidden = false;
+  $("journalBtn").hidden = false;
+  clearInterval(state.clock);
+  state.clock = setInterval(renderWindow, 1000);
   await tick();
 }
 
@@ -617,13 +699,28 @@ async function afterRender(snap) {
   }
   state.lastRisk = snap.risk.level;
   const arrow = snap.read.bias === "bullish" ? "▲" : snap.read.bias === "bearish" ? "▼" : "■";
-  desktop.app.dock.setBadge(trigger ? trigger.toUpperCase() : `${arrow}${snap.read.combinedScore}`).catch(() => {});
+  const openTrades = snap.trades?.open ?? [];
+  const inTrade = openTrades[0] ?? null;
+  const tradeKey = openTrades.map((t) => t.id).join(",");
+  if (state.lastTradeKey !== null && tradeKey && tradeKey !== state.lastTradeKey && state.notifyOk) {
+    desktop.notification.show({ body: `In a trade: ${inTrade.ticker} ${inTrade.right.toUpperCase()} fill ${fmt(inTrade.fill)}. LIMIT sell ${fmt(inTrade.limitPrice)}, cuts ${inTrade.cuts.map((c) => fmt(c.price)).join(" / ")}. A second name today is off-plan.` }).catch(() => {});
+  }
+  state.lastTradeKey = tradeKey;
+  desktop.app.dock.setBadge(inTrade ? "IN" : trigger ? trigger.toUpperCase() : `${arrow}${snap.read.combinedScore}`).catch(() => {});
   if (state.trayOk) {
-    const title = `${snap.symbol} ${snap.quote ? fmt(snap.quote.price) : "—"} ${arrow}${trigger ? " " + trigger.toUpperCase() : ""}`;
+    const title = inTrade
+      ? `IN ${inTrade.ticker} ${inTrade.right === "call" ? "C" : "P"} LMT ${fmt(inTrade.limitPrice)}`
+      : `${snap.symbol} ${snap.quote ? fmt(snap.quote.price) : "—"} ${arrow}${trigger ? " " + trigger.toUpperCase() : ""}`;
     desktop.tray.set({
       title: title.slice(0, 30),
       toolTip: `${snap.quote ? snap.quote.age.label : "quote Unknown"} · lean ${snap.read.combinedScore}`.slice(0, 100),
       menu: [
+        ...openTrades.flatMap((t) => [
+          { label: `In a trade: ${t.ticker} ${t.right.toUpperCase()} ×${t.contracts} · fill ${fmt(t.fill)}`, enabled: false },
+          { label: `LIMIT sell ${fmt(t.limitPrice)} · cuts ${t.cuts.map((c) => `${fmt(c.price)} (−${c.pct}%)`).join(" / ")}`, enabled: false },
+          { label: "Close it in the journal…", click: () => openJournal() },
+          { type: "separator" },
+        ]),
         ...snap.pulse.map((p) => ({ label: `${p.symbol}  ${p.price === null ? "—" : fmt(p.price)}  ${p.lean15 === "up" ? "▲" : p.lean15 === "down" ? "▼" : ""}`, type: "radio", checked: p.symbol === state.symbol, click: () => { select(p.symbol); desktop.window.show().catch(() => {}); } })),
         { type: "separator" },
         { label: "Show window", click: () => desktop.window.show().catch(() => {}) },
@@ -651,6 +748,7 @@ function togglePause() {
 
 $("pauseBtn").addEventListener("click", togglePause);
 $("openDeskBtn").addEventListener("click", () => sh(`/usr/bin/open ${BASE}`, 8000).catch((e) => showRunError(e.message)));
+$("journalBtn").addEventListener("click", openJournal);
 $("acctInput").addEventListener("change", (e) => { state.account = e.target.value; store.set("account", state.account); tick(); });
 $("chainToggle").addEventListener("change", (e) => { state.chain = e.target.checked; store.set("chain", state.chain ? "1" : "0"); tick(); });
 $("gateBtn").addEventListener("click", () => { if (desktop?.childProcess) connect(false); });
